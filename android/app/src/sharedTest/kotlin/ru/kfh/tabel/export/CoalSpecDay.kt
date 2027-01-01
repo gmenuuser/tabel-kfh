@@ -9,6 +9,7 @@ import ru.kfh.core.coal.CoalReport
 import ru.kfh.core.coal.CoalRules
 import ru.kfh.core.coal.DriverDraft
 import ru.kfh.core.coal.VehicleType
+import ru.kfh.core.model.CoalKind
 import ru.kfh.core.model.CoalSale
 import ru.kfh.core.model.CoalSettings
 import ru.kfh.core.model.Driver
@@ -49,10 +50,11 @@ class CoalSpecDay(extra: Int = 0) {
         ) + List(extra) { Triple("1", "Новоцурухайтуй", null) }
         for ((index, p) in plan.withIndex()) {
             val (tons, place, driver) = p
-            var d = CoalRules.newDraft("id-${++counter}", clock, CoalSettings().pricePerTonKopecks)
+            var d = CoalRules.newDraft("id-${++counter}", clock)
+                .chooseKind(CoalKind.NORMAL, CoalSettings().pricePerTonKopecks)
                 .chooseLocation(locations.first { it.name == place && it.isActive }).copy(tonsText = tons)
             d = if (driver != null) d.chooseDriver(driver) else d.copy(vehicle = VehicleType.OWN)
-            if (index == 5) d = d.startManual().copy(manualCoalText = "6000", comment = "постоянный покупатель")
+            if (index == 5) d = d.startManual().copy(manualCoalText = "5500", comment = "постоянный покупатель")
             sales = sales + CoalRules.saveSale(d, books, clock)
             clock = clock.plusSeconds(5 * 60)
         }

@@ -52,6 +52,8 @@ import ru.kfh.core.coal.CoalMath
 import ru.kfh.core.coal.CoalSaleDraft
 import ru.kfh.core.coal.CoalText
 import ru.kfh.core.coal.VehicleType
+import ru.kfh.core.model.CoalKind
+import ru.kfh.core.model.CoalPrices
 import ru.kfh.core.model.DeliveryLocation
 import ru.kfh.core.model.Driver
 import ru.kfh.tabel.ui.common.BigButton
@@ -102,7 +104,11 @@ fun CoalSaleScreen(
     val s = state
     // A new day at the farm (or the first state): a clean form. A new price set in «Цены» applies to the form being typed.
     LaunchedEffect(s?.day) { if (s != null) draft = vm.newDraft() }
-    LaunchedEffect(s?.pricePerTon) { s?.let { st -> draft = draft?.copy(pricePerTon = st.pricePerTon) } }
+    LaunchedEffect(s?.prices) {
+        val st = s ?: return@LaunchedEffect
+        val d = draft ?: return@LaunchedEffect
+        if (d.coalKind.isNotEmpty()) draft = d.copy(pricePerTon = st.prices.forKind(d.coalKind))
+    }
 
     fun save() {
         val d = draft ?: return
@@ -152,7 +158,7 @@ fun CoalSaleScreen(
                 ClosedBanner(s, vm.farm.zone, vm.canCloseDay) { confirmingReopen = true }
             } else if (d != null) {
                 SaleForm(
-                    d = d, locations = locations, drivers = drivers, enabled = canSell, showErrors = showErrors, saving = saving,
+                    d = d, locations = locations, drivers = drivers, prices = s.prices, enabled = canSell, showErrors = showErrors, saving = saving,
                     savedNote = savedNote, onChange = { draft = it }, addDriver = { addingDriver = true }, save = ::save,
                 )
             }
@@ -214,7 +220,8 @@ private fun Header(s: CoalViewModel.DayState) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Цена угля", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text("${CoalMath.rubles(s.pricePerTon)} за тонну", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                Text("Обычный ${CoalMath.rubles(s.prices.normal)} · Орех ${CoalMath.rubles(s.prices.nut)} за тонну",
+                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                      modifier = Modifier.testTag("pricePerTon"))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,12 +251,13 @@ private fun ClosedBanner(s: CoalViewModel.DayState, zone: java.time.ZoneId, canR
     }
 }
 
-/** The «Новая продажа» form: 1. Сколько тонн, 2. Куда везти, 3. Чья машина, the calculation, «СОХРАНИТЬ ПРОДАЖУ». */
+/** The «Новая продажа» form: 1. Сколько тонн, 2. Какой уголь, 3. Куда везти, 4. Чья машина, the calculation, «СОХРАНИТЬ ПРОДАЖУ». */
 @Composable
 private fun SaleForm(
     d: CoalSaleDraft,
     locations: List<DeliveryLocation>,
     drivers: List<Driver>,
+    prices: CoalPrices,
     enabled: Boolean,
     showErrors: Boolean,
     saving: Boolean,
@@ -301,7 +309,19 @@ private fun SaleForm(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CoalCaption("2. Куда везти")
+            CoalCaption("2. Какой уголь")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (kind in CoalKind.all) {
+                    ChoiceTile(CoalKind.title(kind), CoalMath.rubles(prices.forKind(kind)), selected = d.coalKind == kind,
+                               color = Tabel.colors.primary, tag = "kind-$kind", modifier = Modifier.weight(1f), enabled = enabled) {
+                        onChange(d.chooseKind(kind, prices.forKind(kind)))
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CoalCaption("3. Куда везти")
             if (locations.isEmpty()) {
                 Text("Добавьте населённые пункты: «Ещё» → «Цены и населённые пункты».", color = Tabel.colors.secondaryText)
             }
@@ -313,7 +333,7 @@ private fun SaleForm(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CoalCaption("3. Чья машина")
+            CoalCaption("4. Чья машина")
             val own = CoalTheme.own()
             TwoColumns(drivers.size + 2) { i ->
                 when (i) {

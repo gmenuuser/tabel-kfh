@@ -23,9 +23,9 @@ import ru.kfh.core.coal.CoalTotals
 import ru.kfh.core.coal.DriverBalance
 import ru.kfh.core.coal.DriverDraft
 import ru.kfh.core.model.CoalSale
+import ru.kfh.core.model.CoalPrices
 import ru.kfh.core.model.CoalSettings
 import ru.kfh.core.model.CoalWorkDay
-import ru.kfh.core.model.DEFAULT_PRICE_PER_TON_KOPECKS
 import ru.kfh.core.model.DeliveryLocation
 import ru.kfh.core.model.Driver
 import ru.kfh.core.model.DriverPayment
@@ -71,7 +71,8 @@ class CoalViewModel(
         val totals: CoalTotals,
         val isClosed: Boolean,
         val closedAt: Instant?,
-        val pricePerTon: Long,
+        /** The two prices of the coal kinds: «Обычный» and «Орех». */
+        val prices: CoalPrices,
     )
 
     /** One driver with his account and history, newest first (`DriverDetailView`). */
@@ -120,8 +121,8 @@ class CoalViewModel(
     /** The settings row, or null before the module was first opened by a role that may write it. */
     val settings: Flow<CoalSettings?> = records<CoalSettings>(Entities.coalSettings).map { it.minByOrNull { s -> s.createdAt } }
 
-    /** The current price per ton; the owner's 6 500 ₽ until a row exists. */
-    val pricePerTon: Flow<Long> = settings.map { it?.pricePerTonKopecks ?: DEFAULT_PRICE_PER_TON_KOPECKS }.distinctUntilChanged()
+    /** The prices of the two coal kinds; the owner's defaults 6 000 and 7 000 ₽/т until a row exists. */
+    val prices: Flow<CoalPrices> = settings.map { it?.prices ?: CoalPrices() }.distinctUntilChanged()
 
     /** Every village, hidden («удалённые») ones too. */
     val locations: Flow<List<DeliveryLocation>> = records(Entities.deliveryLocation)
@@ -149,13 +150,13 @@ class CoalViewModel(
 
     /** The day of [day] on the sale screen. */
     fun dayState(day: LocalDate): Flow<DayState> =
-        combine(books, pricePerTon, todayFlow) { b, price, today ->
+        combine(books, prices, todayFlow) { b, prices, today ->
             val wd = b.workDay(day)
             val closed = wd?.isClosed == true
             val daySales = b.sales(day)
             DayState(
                 day = day, today = today, sales = daySales.asReversed(), totals = CoalTotals.of(daySales),
-                isClosed = closed, closedAt = if (closed) wd?.closedAt else null, pricePerTon = price,
+                isClosed = closed, closedAt = if (closed) wd?.closedAt else null, prices = prices,
             )
         }.flowOn(Dispatchers.Default)
 
@@ -191,8 +192,8 @@ class CoalViewModel(
 
     /**
      * `CoalSettingsService.current()`: on the first opening by a role that may write the coal settings, the settings
-     * row (6 500 ₽/т) is created and, when the farm has no villages at all yet, the owner's two are added with it —
-     * all in one transaction. Any other opening, or a viewer's, writes nothing.
+     * row («Обычный» 6 000 ₽/т and «Орех» 7 000 ₽/т) is created and, when the farm has no villages at all yet, the
+     * owner's two are added with it — all in one transaction. Any other opening, or a viewer's, writes nothing.
      */
     suspend fun ensureDefaults(): String? = action {
         if (settings.first() != null || !writer.canWrite(Entities.coalSettings)) return@action
@@ -210,8 +211,8 @@ class CoalViewModel(
 
     // MARK: Sales
 
-    /** An empty form at the current price with its own id (a second save of the same form is refused). */
-    suspend fun newDraft(): CoalSaleDraft = CoalRules.newDraft(RecordWriter.newId(), now(), pricePerTon.first())
+    /** An empty form with its own id (a second save of the same form is refused). */
+    suspend fun newDraft(): CoalSaleDraft = CoalRules.newDraft(RecordWriter.newId(), now())
 
     /** «СОХРАНИТЬ ПРОДАЖУ»: the sale is dated the moment of saving. The failure carries the domain's text. */
     suspend fun saveSale(draft: CoalSaleDraft): Result<CoalSale> = result {
@@ -295,11 +296,11 @@ class CoalViewModel(
 
     // MARK: Prices and villages
 
-    /** «Сохранить цену»: the same price writes nothing; saved sales keep their own. */
-    suspend fun setPricePerTon(kopecks: Long): String? = action {
+    /** «Сохранить цены»: a new price of one kind; the same price writes nothing; saved sales keep their own. */
+    suspend fun setPrice(kind: String, kopecks: Long): String? = action {
         val moment = now()
         val current = settings.first() ?: CoalSettings(createdAt = moment, updatedAt = moment)
-        val changed = CoalRules.setPricePerTon(current, kopecks, moment)
+        val changed = CoalRules.setPrice(current, kind, kopecks, moment)
         if (changed === current && settings.first() != null) return@action
         writer.save(Entities.coalSettings, changed.id, RecordCodec.encode(changed))
     }

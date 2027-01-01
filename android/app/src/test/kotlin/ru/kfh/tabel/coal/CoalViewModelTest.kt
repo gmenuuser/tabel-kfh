@@ -26,7 +26,10 @@ import ru.kfh.core.coal.CoalSaleDraft
 import ru.kfh.core.coal.DriverDraft
 import ru.kfh.core.coal.VehicleType
 import ru.kfh.core.ids.StableId
+import ru.kfh.core.model.CoalKind
+import ru.kfh.core.model.CoalPrices
 import ru.kfh.core.model.CoalSale
+import ru.kfh.core.model.DEFAULT_NUT_PRICE_PER_TON_KOPECKS
 import ru.kfh.core.model.DEFAULT_PRICE_PER_TON_KOPECKS
 import ru.kfh.core.model.Driver
 import ru.kfh.core.model.Entities
@@ -88,15 +91,16 @@ class CoalViewModelTest {
     private suspend fun addDriver(lastName: String = "Мунгалов", firstName: String = ""): Driver =
         vm.saveDriver(null, DriverDraft(lastName = lastName, firstName = firstName)).getOrThrow()
 
-    /** A filled form: [tons] to [place] by [driver]'s truck, or the farm's own one when null. */
-    private suspend fun draft(tons: String, place: String, driver: Driver?): CoalSaleDraft {
+    /** A filled form: [tons] of [kind] to [place] by [driver]'s truck, or the farm's own one when null. */
+    private suspend fun draft(tons: String, place: String, driver: Driver?, kind: String = CoalKind.NORMAL): CoalSaleDraft {
         val location = vm.activeLocations.first().first { it.name == place }
-        val d = vm.newDraft().chooseLocation(location).copy(tonsText = tons)
+        val prices = vm.prices.first()
+        val d = vm.newDraft().chooseKind(kind, prices.forKind(kind)).chooseLocation(location).copy(tonsText = tons)
         return if (driver != null) d.chooseDriver(driver) else d.copy(vehicle = VehicleType.OWN)
     }
 
-    private suspend fun sell(tons: String, place: String, driver: Driver?): CoalSale {
-        val sale = vm.saveSale(draft(tons, place, driver)).getOrThrow()
+    private suspend fun sell(tons: String, place: String, driver: Driver?, kind: String = CoalKind.NORMAL): CoalSale {
+        val sale = vm.saveSale(draft(tons, place, driver, kind)).getOrThrow()
         clockNow = clockNow.plusSeconds(60)
         return sale
     }
@@ -112,6 +116,7 @@ class CoalViewModelTest {
         val settings = opsOf(Entities.coalSettings).single()
         assertEquals(StableId.coalSettings, settings.recordId)
         assertEquals(JsonPrimitive(DEFAULT_PRICE_PER_TON_KOPECKS), settings.fieldsJson()["pricePerTonKopecks"])
+        assertEquals(JsonPrimitive(DEFAULT_NUT_PRICE_PER_TON_KOPECKS), settings.fieldsJson()["nutPricePerTonKopecks"])
         val villages = opsOf(Entities.deliveryLocation)
         assertEquals(
             setOf(StableId.deliveryLocation("Новоцурухайтуй"), StableId.deliveryLocation("Приаргунск")),
@@ -120,7 +125,7 @@ class CoalViewModelTest {
         assertTrue(ops().all { it.recordId == it.recordId.lowercase() })
         assertEquals(listOf("Новоцурухайтуй", "Приаргунск"), vm.activeLocations.first().map { it.name })
         assertEquals(listOf(100_000L, 120_000L), vm.activeLocations.first().map { it.deliveryPriceKopecks })
-        assertEquals(DEFAULT_PRICE_PER_TON_KOPECKS, vm.pricePerTon.first())
+        assertEquals(CoalPrices(DEFAULT_PRICE_PER_TON_KOPECKS, DEFAULT_NUT_PRICE_PER_TON_KOPECKS), vm.prices.first())
         // A second opening writes nothing.
         assertNull(vm.ensureDefaults())
         assertEquals(3, ops().size)
@@ -160,10 +165,11 @@ class CoalViewModelTest {
         // The fields as the site writes them: whole kilograms, kopecks, the sale's moment, the driver and his pay.
         val f = op.fieldsJson()
         assertEquals(JsonPrimitive(2000), f["kilograms"])
-        assertEquals(JsonPrimitive(1_300_000), f["coalAmount"])
+        assertEquals(JsonPrimitive(1_200_000), f["coalAmount"])
         assertEquals(JsonPrimitive(100_000), f["deliveryPrice"])
-        assertEquals(JsonPrimitive(1_400_000), f["totalAmount"])
-        assertEquals(JsonPrimitive(650_000), f["coalPricePerTonSnapshot"])
+        assertEquals(JsonPrimitive(1_300_000), f["totalAmount"])
+        assertEquals(JsonPrimitive(600_000), f["coalPricePerTonSnapshot"])
+        assertEquals(JsonPrimitive("normal"), f["coalKind"])
         assertEquals(JsonPrimitive(100_000), f["deliveryPriceSnapshot"])
         assertEquals(JsonPrimitive("hired"), f["vehicleType"])
         assertEquals(JsonPrimitive(mungalov.id), f["driverId"])
@@ -175,7 +181,7 @@ class CoalViewModelTest {
         val state = vm.todayState.first()
         assertEquals(farmDay, state.day)
         assertEquals(1, state.sales.size)
-        assertEquals(1_400_000L, state.totals.revenue)
+        assertEquals(1_300_000L, state.totals.revenue)
         assertEquals(100_000L, state.totals.driverPayments)
         assertEquals(0, vm.dayState(farmDay.minusDays(1)).first().sales.size)
     }
@@ -234,7 +240,7 @@ class CoalViewModelTest {
         val f = close.fieldsJson()
         assertEquals(JsonPrimitive(true), f["isClosed"])
         assertEquals(JsonPrimitive("2026-11-06T15:00:00.000Z"), f["date"])
-        assertEquals(JsonPrimitive(1_400_000), f["totalRevenue"])
+        assertEquals(JsonPrimitive(1_300_000), f["totalRevenue"])
         assertEquals(JsonPrimitive(2000), f["totalKilograms"])
         assertEquals(JsonPrimitive(100_000), f["totalDriverPayments"])
         assertEquals(JsonPrimitive(0), f["ownVehicleDeliveryRevenue"])
@@ -262,11 +268,11 @@ class CoalViewModelTest {
         assertNull(vm.updateSale(sale, CoalSaleDraft.from(sale).copy(tonsText = "3")))
         val updated = vm.sales.first().single()
         assertEquals(3000L, updated.kilograms)
-        assertEquals(1_950_000L + 100_000L, updated.totalAmount)
+        assertEquals(1_800_000L + 100_000L, updated.totalAmount)
         assertEquals(setOf("kilograms", "coalAmount", "totalAmount", "updatedAt"), ops().last().fieldsJson().keys)
         // Closing again stores the new totals.
         assertNull(vm.closeDay(farmDay))
-        assertEquals(JsonPrimitive(2_050_000), ops().last().fieldsJson()["totalRevenue"])
+        assertEquals(JsonPrimitive(1_900_000), ops().last().fieldsJson()["totalRevenue"])
         assertEquals(1, vm.closedDays.first().size)
     }
 
@@ -280,13 +286,13 @@ class CoalViewModelTest {
         assertEquals(JsonNull, f["driverId"])
         assertEquals(JsonPrimitive(""), f["driverNameSnapshot"])
         assertEquals(JsonPrimitive(0), f["driverPaymentAmount"])
-        assertEquals(JsonPrimitive(770_000), f["totalAmount"])
+        assertEquals(JsonPrimitive(720_000), f["totalAmount"])
         val t = vm.todayState.first().totals
         assertEquals(1, t.ownDeliveries)
         assertEquals(0, t.hiredDeliveries)
         assertEquals(120_000L, t.ownVehicleDeliveryRevenue)
         assertEquals(0L, t.driverPayments)
-        assertEquals(770_000L, t.remainderAfterDrivers)
+        assertEquals(720_000L, t.remainderAfterDrivers)
         assertEquals(0L, vm.balance(mungalov.id).first().debt)
         assertEquals(0L, vm.totalDebt.first())
         assertTrue(vm.dayReport(farmDay).first().drivers.isEmpty())
@@ -298,25 +304,33 @@ class CoalViewModelTest {
     fun priceChangeKeepsOldSales() = runTest {
         vm.ensureDefaults()
         val old = sell("2", "Новоцурухайтуй", null)
-        assertEquals(1_300_000L, old.coalAmount)
+        assertEquals(1_200_000L, old.coalAmount)
         val before = ops().size
-        assertNull(vm.setPricePerTon(700_000))
+        assertNull(vm.setPrice(CoalKind.NORMAL, 750_000))
         val op = ops().last()
         assertEquals(Entities.coalSettings, op.entity)
         assertEquals(StableId.coalSettings, op.recordId)
         assertEquals(setOf("pricePerTonKopecks", "updatedAt"), op.fieldsJson().keys)
-        assertEquals(700_000L, vm.pricePerTon.first())
-        assertEquals(700_000L, vm.newDraft().pricePerTon)
+        assertEquals(CoalPrices(750_000, 700_000), vm.prices.first())
         // The saved sale keeps its own price; a new one takes the new price.
-        assertEquals(1_300_000L, vm.sales.first().single().coalAmount)
+        assertEquals(1_200_000L, vm.sales.first().single().coalAmount)
         val new = sell("2", "Новоцурухайтуй", null)
-        assertEquals(1_400_000L, new.coalAmount)
-        assertEquals(700_000L, new.coalPricePerTonSnapshot)
+        assertEquals(1_500_000L, new.coalAmount)
+        assertEquals(750_000L, new.coalPricePerTonSnapshot)
+        // «Орех» has its own price: changing it touches only its field, and a nut sale is counted by it.
+        assertNull(vm.setPrice(CoalKind.NUT, 800_000))
+        assertEquals(setOf("nutPricePerTonKopecks", "updatedAt"), ops().last().fieldsJson().keys)
+        assertEquals(CoalPrices(750_000, 800_000), vm.prices.first())
+        val nut = sell("2", "Новоцурухайтуй", null, CoalKind.NUT)
+        assertEquals(1_600_000L, nut.coalAmount)
+        assertEquals(800_000L, nut.coalPricePerTonSnapshot)
+        assertEquals(CoalKind.NUT, nut.coalKind)
         // The same price again writes nothing; a bad price is refused.
-        assertNull(vm.setPricePerTon(700_000))
-        assertEquals(before + 2, ops().size)
-        assertEquals("Цена угля — больше нуля и не больше 10 000 000 ₽ за тонну", vm.setPricePerTon(0))
-        assertEquals(before + 2, ops().size)
+        val after = ops().size
+        assertNull(vm.setPrice(CoalKind.NUT, 800_000))
+        assertEquals(after, ops().size)
+        assertEquals("Цена угля — больше нуля и не больше 10 000 000 ₽ за тонну", vm.setPrice(CoalKind.NORMAL, 0))
+        assertEquals(after, ops().size)
     }
 
     @Test
@@ -326,11 +340,11 @@ class CoalViewModelTest {
         // The defaults are read, never written by a viewer (the server would refuse the rows).
         assertNull(vm.ensureDefaults())
         assertEquals(0, ops().size)
-        assertEquals(DEFAULT_PRICE_PER_TON_KOPECKS, vm.pricePerTon.first())
+        assertEquals(CoalPrices(), vm.prices.first())
         assertEquals(0, vm.activeLocations.first().size)
         assertTrue(vm.saveDriver(null, DriverDraft(lastName = "Мунгалов")).isFailure)
         assertNotNull(vm.closeDay(farmDay))
-        assertNotNull(vm.setPricePerTon(700_000))
+        assertNotNull(vm.setPrice(CoalKind.NORMAL, 700_000))
         assertNotNull(vm.addLocation("Забайкальск", 150_000, null))
         assertEquals(0, ops().size)
     }

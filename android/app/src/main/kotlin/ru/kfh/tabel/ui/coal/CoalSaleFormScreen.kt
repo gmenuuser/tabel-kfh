@@ -45,6 +45,8 @@ import ru.kfh.core.coal.CoalRules
 import ru.kfh.core.coal.CoalSaleDraft
 import ru.kfh.core.coal.CoalText
 import ru.kfh.core.coal.VehicleType
+import ru.kfh.core.model.CoalKind
+import ru.kfh.core.model.CoalPrices
 import ru.kfh.core.model.CoalSale
 import ru.kfh.tabel.ui.common.BigButton
 import ru.kfh.tabel.ui.common.Card
@@ -67,6 +69,7 @@ fun CoalSaleFormScreen(vm: CoalViewModel, saleId: String, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val sale by remember(saleId) { vm.sales.map { list -> list.firstOrNull { it.id.equals(saleId, ignoreCase = true) } } }.collectAsState(initial = null)
     val locations by vm.activeLocations.collectAsState(initial = emptyList())
+    val prices by vm.prices.collectAsState(initial = CoalPrices())
     val allDrivers by vm.drivers.collectAsState(initial = emptyList())
     var draft by remember { mutableStateOf<CoalSaleDraft?>(null) }
     var loaded by remember { mutableStateOf<CoalSale?>(null) }
@@ -132,6 +135,18 @@ fun CoalSaleFormScreen(vm: CoalViewModel, saleId: String, onDone: () -> Unit) {
                         val selected = d.kilograms == CoalMath.parseTons(t)
                         OutlinedButton(onClick = { draft = d.copy(tonsText = t) }, enabled = canEdit) {
                             Text("$t т", fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CoalCaption("Вид угля")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (kind in CoalKind.all) {
+                        ChoiceTile(CoalKind.title(kind), CoalMath.rubles(prices.forKind(kind)), selected = d.coalKind == kind,
+                                   color = Tabel.colors.primary, tag = "kind-$kind", modifier = Modifier.weight(1f), enabled = canEdit) {
+                            draft = d.chooseKind(kind, prices.forKind(kind))
                         }
                     }
                 }

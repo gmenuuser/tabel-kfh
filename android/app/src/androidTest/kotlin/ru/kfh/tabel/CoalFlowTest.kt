@@ -120,12 +120,16 @@ class CoalFlowTest {
         // The sale screen: the price, no sales yet, the owner's two villages seeded on this first opening.
         compose.waitUntilExactlyOneExists(hasText("Продажа угля"), 10_000)
         compose.waitUntilExactlyOneExists(hasTestTag("location-Новоцурухайтуй"), 10_000)
-        compose.onNodeWithTag("pricePerTon").assertTextEquals("${CoalMath.rubles(650_000)} за тонну")
+        compose.onNodeWithTag("pricePerTon").assertTextEquals(
+            "Обычный ${CoalMath.rubles(600_000)} · Орех ${CoalMath.rubles(700_000)} за тонну",
+        )
         compose.onNodeWithTag("noSales").assertExists()
         compose.onNodeWithTag("salesCount").assertTextEquals("0")
 
-        // 2 т, Новоцурухайтуй, a hired truck of a new driver Мунгалов.
+        // 2 т «Ореха» (7 000 ₽/т), Новоцурухайтуй, a hired truck of a new driver Мунгалов.
         compose.onNodeWithTag("tonsField").performTextInput("2")
+        compose.onNodeWithTag("kind-nut").performScrollTo().performClick()
+        compose.onNodeWithTag("kind-nut").assertIsSelected()
         compose.onNodeWithTag("location-Новоцурухайтуй").performScrollTo().performClick()
         compose.onNodeWithTag("location-Новоцурухайтуй").assertIsSelected()
         compose.onNodeWithTag("addDriver").performScrollTo().performClick()
@@ -134,18 +138,19 @@ class CoalFlowTest {
         compose.onNodeWithTag("driverSave").performClick()
         compose.waitUntilExactlyOneExists(hasTestTag("driver-Мунгалов"), 10_000)
         compose.onNodeWithTag("driver-Мунгалов").assertIsSelected()
-        compose.onNodeWithTag("saleTotal").performScrollTo().assertTextEquals(CoalMath.rubles(1_400_000))
+        compose.onNodeWithTag("saleTotal").performScrollTo().assertTextEquals(CoalMath.rubles(1_500_000))
 
         // «СОХРАНИТЬ ПРОДАЖУ» → the sale is in today's list with its total, the header counts it, the form is clean.
         compose.onNodeWithTag("saveSale").performScrollTo().performClick()
         compose.waitUntilExactlyOneExists(hasTestTag("savedNote"), 10_000)
-        compose.onNodeWithTag("savedNote").assertTextEquals("Сохранено: ${CoalMath.tonsText(2000)}, Новоцурухайтуй, ${CoalMath.rubles(1_400_000)}")
+        compose.onNodeWithTag("savedNote").assertTextEquals("Сохранено: ${CoalMath.tonsText(2000)}, Новоцурухайтуй, ${CoalMath.rubles(1_500_000)}")
         val saleId = ops().single { it.entity == "coalSale" }.recordId
         compose.onNodeWithTag("sale-$saleId").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("saleTotal-$saleId", useUnmergedTree = true).assertTextEquals(CoalMath.rubles(1_400_000))
+        compose.onNodeWithTag("saleTotal-$saleId", useUnmergedTree = true).assertTextEquals(CoalMath.rubles(1_500_000))
+        compose.onNodeWithText("${CoalMath.tonsText(2000)} · Орех · Новоцурухайтуй", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Наёмная: Мунгалов", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag("salesCount").performScrollTo().assertTextEquals("1")
-        compose.onNodeWithTag("dayRevenue").assertTextEquals(CoalMath.rubles(1_400_000))
+        compose.onNodeWithTag("dayRevenue").assertTextEquals(CoalMath.rubles(1_500_000))
         compose.onNodeWithTag("noSales").assertDoesNotExist()
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.onNodeWithTag("sale-$saleId").performScrollTo()
@@ -156,7 +161,7 @@ class CoalFlowTest {
         compose.onNodeWithTag("openSummary").performClick()
         compose.waitUntilExactlyOneExists(hasText("Итоги рабочего дня"), 10_000)
         compose.waitUntilExactlyOneExists(hasTestTag("totalRevenue"), 10_000)
-        compose.onNodeWithTag("totalRevenue").assertTextEquals(CoalMath.rubles(1_400_000))
+        compose.onNodeWithTag("totalRevenue").assertTextEquals(CoalMath.rubles(1_500_000))
         val driverId = ops().single { it.entity == "driver" }.recordId
         compose.onNodeWithTag("toPay-$driverId").performScrollTo().assertTextEquals(CoalMath.rubles(100_000))
         compose.onNodeWithTag("pay-$driverId").assertExists()

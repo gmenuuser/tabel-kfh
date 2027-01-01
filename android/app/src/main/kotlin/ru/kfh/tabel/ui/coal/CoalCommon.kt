@@ -147,7 +147,7 @@ fun CoalSaleCard(sale: CoalSale, zone: ZoneId, showsDate: Boolean = false, enabl
                 Text(CoalMath.rubles(sale.totalAmount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                      modifier = Modifier.testTag("saleTotal-${sale.id}"))
             }
-            Text("${CoalMath.tonsText(sale.kilograms)} · ${sale.locationNameSnapshot}", style = MaterialTheme.typography.titleMedium,
+            Text("${CoalMath.tonsText(sale.kilograms)} · ${sale.kindTitle} · ${sale.locationNameSnapshot}", style = MaterialTheme.typography.titleMedium,
                  fontWeight = FontWeight.SemiBold)
             Text(if (sale.vehicleType == VehicleType.HIRED) "Наёмная: ${sale.driverNameSnapshot}" else "Собственная машина КФХ",
                  style = MaterialTheme.typography.bodyMedium, color = color)

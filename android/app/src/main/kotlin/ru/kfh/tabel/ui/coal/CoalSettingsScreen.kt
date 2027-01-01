@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import ru.kfh.core.coal.CoalMath
+import ru.kfh.core.model.CoalKind
 import ru.kfh.core.model.DeliveryLocation
 import ru.kfh.tabel.ui.common.Card
 import ru.kfh.tabel.ui.common.ConfirmDialog
@@ -41,9 +42,10 @@ import ru.kfh.tabel.ui.timesheet.ReadOnlyNote
 @Composable
 fun CoalSettingsScreen(vm: CoalViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val price by vm.pricePerTon.collectAsState(initial = null)
+    val prices by vm.prices.collectAsState(initial = null)
     val locations by vm.activeLocations.collectAsState(initial = emptyList())
-    var priceText by remember { mutableStateOf<String?>(null) }
+    var normalText by remember { mutableStateOf<String?>(null) }
+    var nutText by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<DeliveryLocation?>(null) }
@@ -53,7 +55,12 @@ fun CoalSettingsScreen(vm: CoalViewModel, onBack: () -> Unit) {
     val canEdit = vm.canEditPrices
 
     LaunchedEffect(vm) { message = vm.ensureDefaults() }
-    LaunchedEffect(price) { if (priceText == null) price?.let { priceText = CoalMath.rublesField(it) } }
+    LaunchedEffect(prices) {
+        prices?.let { p ->
+            if (normalText == null) normalText = CoalMath.rublesField(p.normal)
+            if (nutText == null) nutText = CoalMath.rublesField(p.nut)
+        }
+    }
 
     TitledScreen("Цены и населённые пункты", onBack) { padding ->
         Column(
@@ -65,26 +72,36 @@ fun CoalSettingsScreen(vm: CoalViewModel, onBack: () -> Unit) {
             Card {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Цена угля за 1 тонну", modifier = Modifier.weight(1f))
-                        RublesField(priceText.orEmpty(), { priceText = it; saved = false }, "6500", "priceField", Modifier.width(160.dp), enabled = canEdit)
+                        Text("Обычный, ₽ за 1 тонну", modifier = Modifier.weight(1f))
+                        RublesField(normalText.orEmpty(), { normalText = it; saved = false }, "6000", "priceField-normal", Modifier.width(160.dp), enabled = canEdit)
                     }
-                    val parsed = CoalMath.parseRubles(priceText.orEmpty())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Орех, ₽ за 1 тонну", modifier = Modifier.weight(1f))
+                        RublesField(nutText.orEmpty(), { nutText = it; saved = false }, "7000", "priceField-nut", Modifier.width(160.dp), enabled = canEdit)
+                    }
+                    val parsedNormal = CoalMath.parseRubles(normalText.orEmpty())
+                    val parsedNut = CoalMath.parseRubles(nutText.orEmpty())
                     if (canEdit) {
                         OutlinedButton(
                             onClick = {
-                                val k = parsed ?: return@OutlinedButton
+                                val p = prices ?: return@OutlinedButton
+                                val n = parsedNormal ?: return@OutlinedButton
+                                val u = parsedNut ?: return@OutlinedButton
                                 busy = true
                                 scope.launch {
-                                    val r = vm.setPricePerTon(k)
+                                    var r: String? = null
+                                    if (n != p.normal) r = vm.setPrice(CoalKind.NORMAL, n)
+                                    if (r == null && u != p.nut) r = vm.setPrice(CoalKind.NUT, u)
                                     busy = false
                                     if (r == null) saved = true else message = r
                                 }
                             },
-                            enabled = parsed != null && parsed != price && !busy,
+                            enabled = parsedNormal != null && parsedNut != null && prices != null &&
+                                (parsedNormal != prices!!.normal || parsedNut != prices!!.nut) && !busy,
                             modifier = Modifier.fillMaxWidth().testTag("savePrice"),
-                        ) { Text("Сохранить цену") }
+                        ) { Text("Сохранить цены") }
                     }
-                    if (saved) Text("Цена сохранена", color = Tabel.colors.primary, modifier = Modifier.testTag("priceSaved"))
+                    if (saved) Text("Цены сохранены", color = Tabel.colors.primary, modifier = Modifier.testTag("priceSaved"))
                     Text("Новая цена действует для новых продаж. Сохранённые продажи и отчёты остаются по своим ценам.",
                          style = MaterialTheme.typography.bodySmall, color = Tabel.colors.secondaryText)
                 }
