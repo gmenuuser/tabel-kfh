@@ -82,6 +82,10 @@ export function validate(entity: string, d: Data): string[] {
       if (d.vehicleType === 'hired') need(typeof d.driverId === 'string', 'У наёмной машины должен быть водитель');
       if (d.vehicleType === 'own') need(d.driverPaymentAmount === 0, 'Собственная машина не создаёт долга водителю');
       need(d.vehicleType === 'hired' || d.vehicleType === 'own', 'Неизвестный тип машины');
+      if (d.coalKind !== undefined) need(d.coalKind === 'normal' || d.coalKind === 'nut', 'Вид угля — «Обычный» или «Орех»');
+      break;
+    case 'coalSettings':
+      if (d.nutPricePerTonKopecks !== undefined) need(nonNegativeInt(d.nutPricePerTonKopecks), 'Цена угля «Орех» — целое число копеек');
       break;
     case 'driverPayment':
       need(positiveInt(d.amount), 'Сумма выплаты — целое число копеек больше нуля');
