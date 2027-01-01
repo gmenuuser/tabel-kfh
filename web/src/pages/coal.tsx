@@ -3,6 +3,7 @@ import { useApp, useRecords, useStatus } from '../app.tsx';
 import { canEdit, canWrite } from '../lib/roles.ts';
 import type { LocalRecord } from '../lib/db.ts';
 import { coalAmount, coalTotals, driverAccounts, driverDebt, parseRubles, parseTons, rubles, rublesField, tons, type Data } from '../lib/domain.ts';
+import { COAL_KINDS, coalKindTitle, coalKindsMigration, coalPrices, needsCoalKindsMigration, type CoalKind } from '../lib/coal.ts';
 import { stableId } from '../lib/ids.ts';
 import { addDays, dayKey, dayStartISO, longDate, shortDate, timeText, todayKey } from '../lib/time.ts';
 import { ClearPeriod } from '../components/ClearPeriod.tsx';
@@ -11,17 +12,19 @@ export const SETTINGS_ID = stableId('coalSettings');
 const DEFAULT_LOCATIONS: [string, number][] = [['Новоцурухайтуй', 100000], ['Приаргунск', 120000]];
 const driverName = (d: LocalRecord) => [d.data.lastName, d.data.firstName, d.data.middleName].filter(Boolean).join(' ');
 
-/** The price and the owner's two villages, made once for the farm (stable ids: every device makes the same rows). */
+/** The prices and the owner's two villages, made once for the farm (stable ids: every device makes the same rows). */
 function useCoalDefaults() {
   const { engine, session } = useApp();
   const status = useStatus();
   const settings = useRecords('coalSettings');
   const locations = useRecords('deliveryLocation');
+  const legacy = needsCoalKindsMigration(settings[0]?.data);
   useEffect(() => {
     if (!status.lastSyncAt && status.online) return; // wait for the first sync to see what the farm already has
     // Only a role the server lets change them makes the defaults (a viewer's would be refused).
-    if (!settings.length && canWrite(session.role, 'coalSettings')) {
-      engine.save('coalSettings', SETTINGS_ID, { pricePerTonKopecks: 650000 });
+    // An old record with one price (6500) gets the two kinds once: «Обычный» 6000 and «Орех» 7000.
+    if (canWrite(session.role, 'coalSettings') && (!settings.length || legacy)) {
+      engine.save('coalSettings', SETTINGS_ID, coalKindsMigration());
     }
     if (!locations.length && canWrite(session.role, 'deliveryLocation')) {
       for (const [name, price] of DEFAULT_LOCATIONS) {
@@ -29,8 +32,8 @@ function useCoalDefaults() {
           driverPaymentKopecks: null, isActive: true, createdAt: new Date().toISOString() });
       }
     }
-  }, [settings.length, locations.length, status.lastSyncAt, status.online, engine, session.role]);
-  return { price: Number(settings[0]?.data.pricePerTonKopecks ?? 650000), locations: locations.filter((l) => l.data.isActive !== false) };
+  }, [settings.length, legacy, locations.length, status.lastSyncAt, status.online, engine, session.role]);
+  return { prices: coalPrices(settings[0]?.data), locations: locations.filter((l) => l.data.isActive !== false) };
 }
 
 const QUICK = ['0,5', '1', '1,5', '2', '2,5', '3'];
@@ -38,12 +41,13 @@ const QUICK = ['0,5', '1', '1,5', '2', '2,5', '3'];
 export function CoalPage({ go }: { go: (r: string) => void }) {
   const { engine, session } = useApp();
   const editable = canEdit(session.role);
-  const { price, locations } = useCoalDefaults();
+  const { prices, locations } = useCoalDefaults();
   const drivers = useRecords('driver').filter((d) => !d.data.isArchived);
   const sales = useRecords('coalSale');
   const payments = useRecords('driverPayment');
   const days = useRecords('coalWorkDay');
   const [tonsText, setTons] = useState('');
+  const [kind, setKind] = useState<CoalKind | null>(null);
   const [locationId, setLocation] = useState<string | null>(null);
   const [vehicle, setVehicle] = useState<string | null>(null); // 'own' or a driver id
   const [comment, setComment] = useState('');
@@ -57,6 +61,7 @@ export function CoalPage({ go }: { go: (r: string) => void }) {
     .sort((a, b) => String(b.data.saleDate).localeCompare(String(a.data.saleDate)));
   const totals = coalTotals(todaySales.map((s) => s.data));
   const kg = parseTons(tonsText);
+  const price = kind ? prices[kind] : 0;
   const location = locations.find((l) => l.id === locationId);
   const coal = coalAmount(kg ?? 0, price);
   const delivery = Number(location?.data.deliveryPriceKopecks ?? 0);
@@ -67,18 +72,19 @@ export function CoalPage({ go }: { go: (r: string) => void }) {
     const errors = [];
     if (!kg || kg <= 0) errors.push('Укажите количество угля, например 1,5');
     else if (kg > 100000) errors.push('Не больше 100 тонн в одной продаже');
+    if (!kind) errors.push('Выберите вид угля');
     if (!location) errors.push('Выберите, куда везти');
     if (!vehicle) errors.push('Выберите машину: свою или водителя');
     if (errors.length) { setError(errors.join('. ')); return; }
     await engine.save('coalSale', null, {
-      saleDate: new Date().toISOString(), kilograms: kg, locationNameSnapshot: location!.data.name,
+      saleDate: new Date().toISOString(), kilograms: kg, coalKind: kind, locationNameSnapshot: location!.data.name,
       coalPricePerTonSnapshot: price, deliveryPriceSnapshot: delivery, coalAmount: coal, deliveryPrice: delivery,
       totalAmount: coal + delivery, vehicleType: driver ? 'hired' : 'own', driverId: driver?.id ?? null,
       driverNameSnapshot: driver ? driverName(driver) : '', driverPaymentAmount: driverPay, comment: comment.trim(),
       createdAt: new Date().toISOString(),
     });
     setSaved(`Сохранено: ${tons(kg!)} т, ${location!.data.name}, ${rubles(coal + delivery)}`);
-    setTons(''); setLocation(null); setVehicle(null); setComment(''); setError('');
+    setTons(''); setKind(null); setLocation(null); setVehicle(null); setComment(''); setError('');
   }
 
   async function closeDay() {
@@ -99,7 +105,7 @@ export function CoalPage({ go }: { go: (r: string) => void }) {
         <div className="row"><button onClick={() => go('coal/drivers')}>Водители и выплаты</button><button onClick={() => go('coal/prices')}>Цены</button></div>
       </div>
       <section className="card stats">
-        <div><span>Цена угля</span><strong>{rubles(price)} за тонну</strong></div>
+        <div><span>Цена угля</span><strong>Обычный {rubles(prices.normal)} · Орех {rubles(prices.nut)} за тонну</strong></div>
         <div><span>Продаж сегодня</span><strong>{totals.sales}</strong></div>
         <div><span>Выручка за день</span><strong className="accent">{rubles(totals.revenue)}</strong></div>
       </section>
@@ -114,13 +120,19 @@ export function CoalPage({ go }: { go: (r: string) => void }) {
           <h3>Новая продажа</h3>
           <label>1. Сколько тонн<input className="huge" inputMode="decimal" value={tonsText} onChange={(e) => setTons(e.target.value)} placeholder="0" /></label>
           <div className="chips">{QUICK.map((q) => <button key={q} className={tonsText === q ? 'on' : ''} onClick={() => setTons(q)}>{q} т</button>)}</div>
-          <div className="caption">2. Куда везти</div>
+          <div className="caption">2. Какой уголь</div>
+          <div className="choices">{COAL_KINDS.map((k) => (
+            <button key={k.id} className={kind === k.id ? 'on' : ''} onClick={() => setKind(k.id)}>
+              <strong>{k.title}</strong><span>{rubles(prices[k.id])}</span>
+            </button>
+          ))}</div>
+          <div className="caption">3. Куда везти</div>
           <div className="choices">{[...locations].sort((a, b) => String(a.data.name).localeCompare(String(b.data.name), 'ru')).map((l) => (
             <button key={l.id} className={locationId === l.id ? 'on' : ''} onClick={() => setLocation(l.id)}>
               <strong>{String(l.data.name)}</strong><span>{rubles(Number(l.data.deliveryPriceKopecks))}</span>
             </button>
           ))}</div>
-          <div className="caption">3. Чья машина</div>
+          <div className="caption">4. Чья машина</div>
           <div className="choices">
             <button className={vehicle === 'own' ? 'on own' : 'own'} onClick={() => setVehicle('own')}><strong>СВОЯ МАШИНА</strong><span>без оплаты водителю</span></button>
             {[...drivers].sort((a, b) => driverName(a).localeCompare(driverName(b), 'ru')).map((d) => (
@@ -147,7 +159,7 @@ export function CoalPage({ go }: { go: (r: string) => void }) {
       {todaySales.map((s) => (
         <section key={s.id} className={`card sale ${s.data.vehicleType}`}>
           <div className="row between"><span className="muted">{timeText(String(s.data.saleDate))}</span><strong>{rubles(Number(s.data.totalAmount))}</strong></div>
-          <div className="name">{tons(Number(s.data.kilograms))} т · {String(s.data.locationNameSnapshot)}</div>
+          <div className="name">{tons(Number(s.data.kilograms))} т · {coalKindTitle(s.data.coalKind)} · {String(s.data.locationNameSnapshot)}</div>
           <div>{s.data.vehicleType === 'hired' ? `Наёмная: ${s.data.driverNameSnapshot}` : 'Собственная машина КФХ'}</div>
           {!closed && <button className="link danger" disabled={!editable} onClick={() => { if (confirm('Отменить продажу?')) engine.remove('coalSale', s.id); }}>Отменить продажу</button>}
         </section>
@@ -250,20 +262,33 @@ export function DriversPage() {
 
 export function PricesPage() {
   const { engine } = useApp();
-  const { price } = useCoalDefaults();
+  const { prices } = useCoalDefaults();
   const locations = useRecords('deliveryLocation').filter((l) => l.data.isActive !== false);
-  const [priceText, setPrice] = useState('');
+  const [normalText, setNormal] = useState('');
+  const [nutText, setNut] = useState('');
+  const [priceError, setPriceError] = useState('');
   const [add, setAdd] = useState({ name: '', delivery: '', driver: '' });
   const [error, setError] = useState('');
-  useEffect(() => { setPrice(rublesField(price)); }, [price]);
+  useEffect(() => { setNormal(rublesField(prices.normal)); setNut(rublesField(prices.nut)); }, [prices.normal, prices.nut]);
+
+  function savePrices() {
+    const normal = parseRubles(normalText), nut = parseRubles(nutText);
+    if (normal === null || normal <= 0 || nut === null || nut <= 0) { setPriceError('Укажите цены: числа больше нуля'); return; }
+    if (normal !== prices.normal || nut !== prices.nut) {
+      engine.save('coalSettings', SETTINGS_ID, { pricePerTonKopecks: normal, nutPricePerTonKopecks: nut });
+    }
+    setPriceError('');
+  }
 
   return (
     <>
       <h2>Цены и населённые пункты</h2>
       <section className="card row">
-        <label className="inline">Цена угля за тонну, ₽<input inputMode="decimal" value={priceText} onChange={(e) => setPrice(e.target.value)} /></label>
-        <button onClick={() => { const v = parseRubles(priceText); if (v && v > 0) engine.save('coalSettings', SETTINGS_ID, { pricePerTonKopecks: v }); }}>Сохранить цену</button>
+        <label className="inline">Обычный, ₽ за тонну<input inputMode="decimal" value={normalText} onChange={(e) => setNormal(e.target.value)} /></label>
+        <label className="inline">Орех, ₽ за тонну<input inputMode="decimal" value={nutText} onChange={(e) => setNut(e.target.value)} /></label>
+        <button onClick={savePrices}>Сохранить цены</button>
       </section>
+      {priceError && <div className="error">{priceError}</div>}
       <p className="muted">Новая цена действует для новых продаж; сохранённые продажи остаются по своим ценам.</p>
       {locations.map((l) => (
         <section key={l.id} className="card row between">
