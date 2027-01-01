@@ -91,7 +91,8 @@ class BackupCodecTest {
                 HoursMark(id = "c0000000-0000-4000-8000-000000000001", employeeId = active.id, day = day(5), hours = 8,
                           createdAt = created, updatedAt = created),
             ),
-            coalSettings = CoalSettings(pricePerTonKopecks = 650_000, createdAt = created, updatedAt = created),
+            coalSettings = CoalSettings(pricePerTonKopecks = 650_000, nutPricePerTonKopecks = 720_000,
+                                        createdAt = created, updatedAt = created),
             locations = listOf(
                 DeliveryLocation(id = "d0000000-0000-4000-8000-000000000001", name = "Новоцурухайтуй", deliveryPriceKopecks = 100_000,
                                  driverPaymentKopecks = null, isActive = true, createdAt = created),
@@ -107,6 +108,7 @@ class BackupCodecTest {
                     coalAmount = 1_300_000, deliveryPrice = 100_000, totalAmount = 1_400_000, vehicleType = "hired",
                     driverId = "e0000000-0000-4000-8000-000000000001", driverNameSnapshot = "Мунгалов С. И.",
                     driverPaymentAmount = 100_000, comment = "а/б", createdAt = created, updatedAt = created,
+                    coalKind = "nut",
                 ),
             ),
             payments = emptyList(),
@@ -202,6 +204,10 @@ class BackupCodecTest {
         val sale = p["coal"]!!.jsonObject["sales"]!!.jsonArray.single().jsonObject
         assertEquals("E0000000-0000-4000-8000-000000000001", sale["driverId"]!!.jsonPrimitive.content)
         assertEquals("hired", sale["vehicleType"]!!.jsonPrimitive.content)
+        assertEquals("nut", sale["coalKind"]!!.jsonPrimitive.content)
+        val coalSettings = p["coal"]!!.jsonObject["settings"]!!.jsonObject
+        assertEquals("650000", coalSettings["pricePerTonKopecks"]!!.jsonPrimitive.content)
+        assertEquals("720000", coalSettings["nutPricePerTonKopecks"]!!.jsonPrimitive.content)
         val location = p["coal"]!!.jsonObject["locations"]!!.jsonArray.single().jsonObject
         assertNull(location["driverPaymentKopecks"])
         assertEquals("true", p["livestock"]!!.jsonObject["defaultsCreated"]!!.jsonPrimitive.content)

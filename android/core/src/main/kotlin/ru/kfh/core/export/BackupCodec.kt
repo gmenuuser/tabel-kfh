@@ -195,6 +195,7 @@ object BackupCodec {
         "settings" to r.coalSettings?.let {
             obj(
                 "pricePerTonKopecks" to num(it.pricePerTonKopecks.toString()),
+                "nutPricePerTonKopecks" to num(it.nutPricePerTonKopecks.toString()),
                 "createdAt" to date(it.createdAt),
                 "updatedAt" to date(it.updatedAt),
             )
@@ -227,6 +228,7 @@ object BackupCodec {
                 "saleDate" to date(s.saleDate),
                 "kilograms" to num(s.kilograms.toString()),
                 "locationNameSnapshot" to str(s.locationNameSnapshot),
+                "coalKind" to str(s.coalKind),
                 "coalPricePerTonSnapshot" to num(s.coalPricePerTonSnapshot.toString()),
                 "deliveryPriceSnapshot" to num(s.deliveryPriceSnapshot.toString()),
                 "coalAmount" to num(s.coalAmount.toString()),

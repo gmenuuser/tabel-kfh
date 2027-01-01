@@ -7,6 +7,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.kfh.core.ids.StableId
+import ru.kfh.core.model.CoalKind
+import ru.kfh.core.model.CoalSettings
 
 private fun CoalWorld.balance(d: ru.kfh.core.model.Driver) = CoalReport.balance(d.id, sales, payments)
 
@@ -37,6 +39,9 @@ class CoalRulesTest {
 
     @Test fun defaultsAreSeededOnce() {
         assertEquals(650_000L, w.settings.pricePerTonKopecks)
+        // A fresh settings row: «Обычный» 6 000 ₽/т, «Орех» 7 000 ₽/т.
+        assertEquals(600_000L, CoalSettings().pricePerTonKopecks)
+        assertEquals(700_000L, CoalSettings().nutPricePerTonKopecks)
         assertEquals(listOf("Новоцурухайтуй 100000", "Приаргунск 120000"),
             CoalRules.activeLocations(w.locations).map { "${it.name} ${it.deliveryPriceKopecks}" })
         // Anything already stored means no seeding: a removed village is not seeded again.
@@ -189,7 +194,7 @@ class CoalRulesTest {
 
     @Test fun priceChangeKeepsSavedSales() {
         val old = w.sell("2", "Новоцурухайтуй", mungalov)
-        w.settings = CoalRules.setPricePerTon(w.settings, 700_000, w.clock)
+        w.settings = CoalRules.setPrice(w.settings, CoalKind.NORMAL, 700_000, w.clock)
         w.locations = w.locations.map {
             if (it.name == "Новоцурухайтуй") CoalRules.updateLocation(it, w.locations, "Новоцурухайтуй", 150_000, null) else it
         }
@@ -235,12 +240,14 @@ class CoalRulesTest {
     }
 
     @Test fun validation() {
-        var d = CoalRules.newDraft("x", w.clock, w.settings.pricePerTonKopecks)
-        assertEquals(listOf("Укажите количество угля", "Выберите населённый пункт", "Выберите водителя наёмной машины",
-            "Укажите оплату водителю, например 1000"), d.validationErrors)
+        var d = CoalRules.newDraft("x", w.clock)
+        assertEquals(listOf("Укажите количество угля", "Выберите вид угля", "Выберите населённый пункт",
+            "Выберите водителя наёмной машины", "Укажите оплату водителю, например 1000"), d.validationErrors)
         d = d.copy(tonsText = "0").chooseLocation(w.location("Приаргунск"))
         assertTrue(d.validationErrors.contains("Количество угля должно быть больше нуля"))
         d = d.copy(tonsText = "1,5")
+        assertEquals(listOf("Выберите вид угля", "Выберите водителя наёмной машины"), d.validationErrors)
+        d = d.chooseKind(CoalKind.NORMAL, w.settings.prices.forKind(CoalKind.NORMAL))
         assertEquals(listOf("Выберите водителя наёмной машины"), d.validationErrors)
         assertThrows(CoalError.Invalid::class.java) { CoalRules.saveSale(d, w.books, w.clock) }
         d = d.copy(vehicle = VehicleType.OWN)
@@ -329,7 +336,7 @@ class CoalRulesTest {
         all = all.map { if (it.id == back.id) back else it }
         assertEquals("a hidden village is shown again, not duplicated", 3, all.size)
         assertEquals(3, CoalRules.activeLocations(all).size)
-        assertThrows(CoalError.Invalid::class.java) { CoalRules.setPricePerTon(w.settings, 0, w.clock) }
+        assertThrows(CoalError.Invalid::class.java) { CoalRules.setPrice(w.settings, CoalKind.NORMAL, 0, w.clock) }
     }
 
     @Test fun workDayIdIsStable() {
@@ -407,5 +414,70 @@ class CoalRulesTest {
         assertEquals(before, w.balance(mungalov).debt + w.balance(kaydolov).debt)
         assertEquals(340_000L, before)
         assertEquals(before, w.dayReport().totalDebtAfter)
+    }
+
+    @Test fun kindsDefaultPricesAndTitles() {
+        val s = CoalSettings()
+        assertEquals(600_000L, s.pricePerTonKopecks)
+        assertEquals(700_000L, s.nutPricePerTonKopecks)
+        assertEquals(600_000L, s.prices.normal)
+        assertEquals(700_000L, s.prices.nut)
+        assertEquals(listOf("normal", "nut"), CoalKind.all)
+        assertEquals("Обычный", CoalKind.title(CoalKind.NORMAL))
+        assertEquals("Орех", CoalKind.title(CoalKind.NUT))
+        assertEquals(CoalKind.NORMAL, CoalKind.of(""))
+        assertEquals(CoalKind.NORMAL, CoalKind.of("normal"))
+        assertEquals(CoalKind.NUT, CoalKind.of("nut"))
+        assertTrue(CoalKind.isValid("normal") && CoalKind.isValid("nut"))
+        assertFalse(CoalKind.isValid("") || CoalKind.isValid("foo"))
+        assertEquals(600_000L, s.prices.forKind(CoalKind.NORMAL))
+        assertEquals(700_000L, s.prices.forKind(CoalKind.NUT))
+    }
+
+    @Test fun nutSaleIsCountedAtTheNutPrice() {
+        val s = w.sell("2", "Новоцурухайтуй", mungalov, CoalKind.NUT)
+        assertEquals(CoalKind.NUT, s.coalKind)
+        assertEquals("Орех", s.kindTitle)
+        assertEquals(700_000L, s.coalPricePerTonSnapshot)
+        assertEquals(1_400_000L, s.coalAmount)
+        assertEquals(1_500_000L, s.totalAmount)
+        // A normal sale next to it keeps the ordinary price.
+        val n = w.sell("2", "Новоцурухайтуй", mungalov)
+        assertEquals(CoalKind.NORMAL, n.coalKind)
+        assertEquals("Обычный", n.kindTitle)
+        assertEquals(650_000L, n.coalPricePerTonSnapshot)
+    }
+
+    @Test fun draftNeedsAKind() {
+        val d = CoalRules.newDraft("x", w.clock).copy(tonsText = "1", locationName = "Приаргунск", vehicle = VehicleType.OWN)
+        assertEquals(listOf("Выберите вид угля"), d.validationErrors)
+        assertError(CoalError.Invalid(listOf("Выберите вид угля"))) { CoalRules.saveSale(d, w.books, w.clock) }
+        assertEquals(emptyList<String>(), d.chooseKind(CoalKind.NUT, w.settings.prices.forKind(CoalKind.NUT)).validationErrors)
+    }
+
+    @Test fun oldSaleWithoutKindShowsNormalAndKeepsItsPrice() {
+        val old = w.sell("2", "Новоцурухайтуй", mungalov).copy(coalKind = "")
+        assertEquals("Обычный", old.kindTitle)
+        assertEquals(CoalKind.NORMAL, CoalKind.of(old.coalKind))
+        val d = CoalSaleDraft.from(old)
+        assertEquals(CoalKind.NORMAL, d.coalKind)
+        assertEquals(650_000L, d.pricePerTon)
+        assertEquals(emptyList<String>(), CoalRules.serverErrors(old))
+        assertEquals(listOf("Вид угля — «Обычный» или «Орех»"), CoalRules.serverErrors(old.copy(coalKind = "foo")))
+    }
+
+    @Test fun setPriceChangesOnlyItsKind() {
+        val s = CoalSettings()
+        val n = CoalRules.setPrice(s, CoalKind.NORMAL, 610_000, w.clock)
+        assertEquals(610_000L, n.pricePerTonKopecks)
+        assertEquals(700_000L, n.nutPricePerTonKopecks)
+        assertEquals(w.clock, n.updatedAt)
+        val u = CoalRules.setPrice(s, CoalKind.NUT, 750_000, w.clock)
+        assertEquals(600_000L, u.pricePerTonKopecks)
+        assertEquals(750_000L, u.nutPricePerTonKopecks)
+        assertTrue(CoalRules.setPrice(s, CoalKind.NUT, 700_000, w.clock) === s)
+        assertTrue(CoalRules.setPrice(s, CoalKind.NORMAL, 600_000, w.clock) === s)
+        val bad = assertThrows(CoalError.Invalid::class.java) { CoalRules.setPrice(s, "foo", 1, w.clock) }
+        assertEquals(listOf("Вид угля — «Обычный» или «Орех»"), (bad as CoalError.Invalid).messages)
     }
 }

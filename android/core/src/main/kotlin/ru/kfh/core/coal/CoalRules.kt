@@ -3,6 +3,7 @@ package ru.kfh.core.coal
 import java.time.Instant
 import java.time.LocalDate
 import ru.kfh.core.ids.StableId
+import ru.kfh.core.model.CoalKind
 import ru.kfh.core.model.CoalSale
 import ru.kfh.core.model.CoalSettings
 import ru.kfh.core.model.CoalWorkDay
@@ -24,7 +25,9 @@ data class CoalSaleDraft(
     /** The id the sale gets: a second save of the same form is refused instead of adding the sale twice. */
     val id: String,
     val saleDate: Instant,
-    val pricePerTon: Long,
+    val pricePerTon: Long = 0,
+    /** The chosen kind of coal (`normal` / `nut`); empty until the person picks one. */
+    val coalKind: String = "",
     val tonsText: String = "",
     /** The chosen village and its price at the moment it was chosen. */
     val locationName: String = "",
@@ -57,6 +60,9 @@ data class CoalSaleDraft(
     /** 0 for the own vehicle. */
     val driverPayment: Long get() = if (vehicle == VehicleType.HIRED) CoalMath.parseRubles(driverPaymentText) ?: 0 else 0
 
+    /** Takes the kind and its price per ton now in force. */
+    fun chooseKind(kind: String, pricePerTon: Long) = copy(coalKind = kind, pricePerTon = pricePerTon)
+
     /** Takes the village and its current prices; the driver's pay follows the village. */
     fun chooseLocation(l: DeliveryLocation) = copy(
         locationName = l.name, listDeliveryPrice = l.deliveryPriceKopecks,
@@ -81,6 +87,7 @@ data class CoalSaleDraft(
             } else {
                 errors += if (tonsText.trim().isEmpty()) "Укажите количество угля" else "Количество угля — число, например 1,5"
             }
+            if (!CoalKind.isValid(coalKind)) errors += "Выберите вид угля"
             if (locationName.isEmpty()) errors += "Выберите населённый пункт"
             if (vehicle == VehicleType.HIRED) {
                 if (driverId == null) errors += "Выберите водителя наёмной машины"
@@ -108,6 +115,7 @@ data class CoalSaleDraft(
             val manual = s.coalAmount != listCoal || s.deliveryPrice != s.deliveryPriceSnapshot
             return CoalSaleDraft(
                 id = s.id, saleDate = s.saleDate, pricePerTon = s.coalPricePerTonSnapshot,
+                coalKind = CoalKind.of(s.coalKind),
                 tonsText = CoalMath.tons(s.kilograms).replace(" ", ""),
                 locationName = s.locationNameSnapshot, listDeliveryPrice = s.deliveryPriceSnapshot,
                 vehicle = s.vehicleType, driverId = s.driverId, driverName = s.driverNameSnapshot,
@@ -150,8 +158,8 @@ data class DriverChange(val driver: Driver, val sales: List<CoalSale>, val payme
 object CoalRules {
     // ---- Sales ----
 
-    /** An empty form at the current coal price, dated `now`. */
-    fun newDraft(id: String, now: Instant, pricePerTon: Long) = CoalSaleDraft(id = id, saleDate = now, pricePerTon = pricePerTon)
+    /** An empty form dated `now`: no kind, no village, no truck chosen yet. */
+    fun newDraft(id: String, now: Instant) = CoalSaleDraft(id = id, saleDate = now)
 
     /** «СОХРАНИТЬ ПРОДАЖУ». */
     fun saveSale(draft: CoalSaleDraft, books: CoalBooks, now: Instant): CoalSale {
@@ -196,6 +204,7 @@ object CoalRules {
         val hired = d.vehicle == VehicleType.HIRED
         return s.copy(
             saleDate = d.saleDate, kilograms = d.kilograms ?: 0, locationNameSnapshot = d.locationName,
+            coalKind = d.coalKind,
             coalPricePerTonSnapshot = d.pricePerTon, deliveryPriceSnapshot = d.listDeliveryPrice,
             coalAmount = d.coalAmount, deliveryPrice = d.deliveryPrice, totalAmount = d.coalAmount + d.deliveryPrice,
             vehicleType = d.vehicle, driverId = if (hired) d.driverId else null,
@@ -223,6 +232,7 @@ object CoalRules {
         if (s.vehicleType == VehicleType.HIRED && s.driverId.isNullOrEmpty()) errors += "У наёмной машины должен быть водитель"
         if (s.vehicleType == VehicleType.OWN && s.driverPaymentAmount != 0L) errors += "Собственная машина не создаёт долга водителю"
         if (s.vehicleType != VehicleType.HIRED && s.vehicleType != VehicleType.OWN) errors += "Неизвестный тип машины"
+        if (s.coalKind.isNotEmpty() && !CoalKind.isValid(s.coalKind)) errors += "Вид угля — «Обычный» или «Орех»"
         return errors
     }
 
@@ -352,10 +362,15 @@ object CoalRules {
         }
     }
 
-    /** The settings with a new price; the same object when the price did not change. */
-    fun setPricePerTon(settings: CoalSettings, kopecks: Long, now: Instant): CoalSettings {
+    /** The settings with a new price of [kind]; the same object when that price did not change. */
+    fun setPrice(settings: CoalSettings, kind: String, kopecks: Long, now: Instant): CoalSettings {
+        if (!CoalKind.isValid(kind)) throw CoalError.Invalid(listOf("Вид угля — «Обычный» или «Орех»"))
         if (kopecks <= 0 || kopecks > CoalMath.MAX_KOPECKS) {
             throw CoalError.Invalid(listOf("Цена угля — больше нуля и не больше 10 000 000 ₽ за тонну"))
+        }
+        if (kind == CoalKind.NUT) {
+            if (settings.nutPricePerTonKopecks == kopecks) return settings
+            return settings.copy(nutPricePerTonKopecks = kopecks, updatedAt = now)
         }
         if (settings.pricePerTonKopecks == kopecks) return settings
         return settings.copy(pricePerTonKopecks = kopecks, updatedAt = now)

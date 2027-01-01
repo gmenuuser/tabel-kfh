@@ -5,16 +5,40 @@ import kotlinx.serialization.Transient
 import ru.kfh.core.ids.StableId
 import java.time.Instant
 
-/** The owner's starting price: 6 500 ₽ a ton. */
-const val DEFAULT_PRICE_PER_TON_KOPECKS: Long = 650_000
+/** The owner's starting price: 6 000 ₽ a ton for «Обычный». */
+const val DEFAULT_PRICE_PER_TON_KOPECKS: Long = 600_000
+
+/** «Орех»: 7 000 ₽ a ton. */
+const val DEFAULT_NUT_PRICE_PER_TON_KOPECKS: Long = 700_000
+
+/** The two kinds of coal: `normal` («Обычный») and `nut` («Орех»). Missing or unknown (old sales) is the ordinary one. */
+object CoalKind {
+    const val NORMAL = "normal"
+    const val NUT = "nut"
+    val all: List<String> = listOf(NORMAL, NUT)
+    fun isValid(kind: String): Boolean = kind == NORMAL || kind == NUT
+    fun of(kind: String): String = if (kind == NUT) NUT else NORMAL
+    fun title(kind: String): String = if (kind == NUT) "Орех" else "Обычный"
+}
+
+/** The two prices of the coalSettings row. */
+data class CoalPrices(
+    val normal: Long = DEFAULT_PRICE_PER_TON_KOPECKS,
+    val nut: Long = DEFAULT_NUT_PRICE_PER_TON_KOPECKS,
+) {
+    fun forKind(kind: String): Long = if (kind == CoalKind.NUT) nut else normal
+}
 
 @Serializable
 data class CoalSettings(
     @Transient val id: String = StableId.coalSettings,
     val pricePerTonKopecks: Long = DEFAULT_PRICE_PER_TON_KOPECKS,
+    val nutPricePerTonKopecks: Long = DEFAULT_NUT_PRICE_PER_TON_KOPECKS,
     @Serializable(InstantSerializer::class) val createdAt: Instant = now(),
     @Serializable(InstantSerializer::class) val updatedAt: Instant = now(),
-)
+) {
+    val prices: CoalPrices get() = CoalPrices(pricePerTonKopecks, nutPricePerTonKopecks)
+}
 
 /** `driverPaymentKopecks` is null when the driver is paid the delivery price. */
 @Serializable
@@ -58,7 +82,12 @@ data class CoalSale(
     val comment: String = "",
     @Serializable(InstantSerializer::class) val createdAt: Instant = now(),
     @Serializable(InstantSerializer::class) val updatedAt: Instant = now(),
-)
+    /** `normal` or `nut`; a sale saved before the kinds existed has no kind and is shown as «Обычный». */
+    val coalKind: String = CoalKind.NORMAL,
+) {
+    /** The kind to show: anything but `nut` is «Обычный». */
+    val kindTitle: String get() = CoalKind.title(coalKind)
+}
 
 @Serializable
 data class DriverPayment(

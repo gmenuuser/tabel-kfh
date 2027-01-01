@@ -2,6 +2,7 @@ package ru.kfh.core.coal
 
 import java.time.Instant
 import java.time.LocalDate
+import ru.kfh.core.model.CoalKind
 import ru.kfh.core.model.CoalSale
 import ru.kfh.core.model.CoalSettings
 import ru.kfh.core.model.CoalWorkDay
@@ -18,7 +19,8 @@ class CoalWorld {
     val farm: FarmTime = farmIn()
     val info = FarmInfo.DEFAULT
     var clock: Instant = farm.startOf(day(6)).plusSeconds(9 * 3600)
-    var settings = CoalSettings()
+    /** The owner's price of «Обычный» here is 6 500 ₽/т: the spec's original numbers stay the same. */
+    var settings = CoalSettings(pricePerTonKopecks = 650_000)
     var locations: List<DeliveryLocation> = CoalRules.seedLocations(emptyList(), clock)
     var drivers: List<Driver> = emptyList()
     var sales: List<CoalSale> = emptyList()
@@ -39,15 +41,16 @@ class CoalWorld {
 
     fun location(name: String) = locations.first { it.name == name && it.isActive }
 
-    fun draft(tons: String, place: String, driver: Driver?): CoalSaleDraft {
-        val d = CoalRules.newDraft(nextId(), clock, settings.pricePerTonKopecks)
+    fun draft(tons: String, place: String, driver: Driver?, kind: String = CoalKind.NORMAL): CoalSaleDraft {
+        val d = CoalRules.newDraft(nextId(), clock)
+            .chooseKind(kind, settings.prices.forKind(kind))
             .chooseLocation(location(place)).copy(tonsText = tons)
         return if (driver != null) d.chooseDriver(driver) else d.copy(vehicle = VehicleType.OWN)
     }
 
     /** Saves a sale now, then moves the clock on a minute. */
-    fun sell(tons: String, place: String, driver: Driver?): CoalSale {
-        val s = CoalRules.saveSale(draft(tons, place, driver), books, clock)
+    fun sell(tons: String, place: String, driver: Driver?, kind: String = CoalKind.NORMAL): CoalSale {
+        val s = CoalRules.saveSale(draft(tons, place, driver, kind), books, clock)
         sales = sales + s
         clock = clock.plusSeconds(60)
         return s

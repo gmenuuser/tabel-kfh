@@ -136,8 +136,13 @@ class RecordCodecTest {
 
     @Test
     fun roundTripCoalSettings() {
-        val s = roundTrip(Entities.coalSettings, StableId.coalSettings, CoalSettings(StableId.coalSettings, 700_000, t1, t2))
+        val s = roundTrip(
+            Entities.coalSettings, StableId.coalSettings,
+            CoalSettings(id = StableId.coalSettings, pricePerTonKopecks = 700_000, nutPricePerTonKopecks = 750_000,
+                         createdAt = t1, updatedAt = t2),
+        )
         assertEquals(700_000L, s.pricePerTonKopecks)
+        assertEquals(750_000L, s.nutPricePerTonKopecks)
     }
 
     @Test
@@ -161,6 +166,7 @@ class RecordCodecTest {
         assertEquals("hired", s.vehicleType)
         assertEquals(1_095_000L, s.totalAmount)
         assertEquals(uuidB, s.driverId)
+        assertEquals("Орех", roundTrip(Entities.coalSale, "s1", sale().copy(coalKind = "nut")).kindTitle)
         roundTrip(
             Entities.coalSale, "s2",
             CoalSale("s2", t1, 500, "Луговое", 650_000, 0, 325_000, 0, 325_000, "own", null, "", 0, "", t1, t1),
@@ -245,7 +251,7 @@ class RecordCodecTest {
             "operationId", "reason", "liveWeightGrams", "carcassWeightGrams", "meatWeightGrams", "createdAt",
         )
         assertKeys(agro(), "kind", "title", "inputs", "lines", "createdAt", "updatedAt")
-        assertKeys(CoalSettings(), "pricePerTonKopecks")
+        assertKeys(CoalSettings(), "pricePerTonKopecks", "nutPricePerTonKopecks")
         assertKeys(DeliveryLocation(name = "Луговое"), "name", "deliveryPriceKopecks", "driverPaymentKopecks", "isActive", "createdAt")
         assertKeys(Driver(lastName = "М"), "lastName", "firstName", "middleName", "phone", "comment", "isArchived", "createdAt")
         assertKeys(DriverPayment(), "driverId", "driverNameSnapshot", "amount", "paymentDate", "comment", "createdAt")
@@ -270,11 +276,11 @@ class RecordCodecTest {
                 "workSchedule", "standardWorkHours", "defaultBreakMinutes",
             ),
             "hoursMark" to setOf("employeeId", "day", "hours"),
-            "coalSettings" to setOf("pricePerTonKopecks"),
+            "coalSettings" to setOf("pricePerTonKopecks", "nutPricePerTonKopecks"),
             "deliveryLocation" to setOf("name", "deliveryPriceKopecks", "driverPaymentKopecks", "isActive", "createdAt"),
             "driver" to setOf("lastName", "firstName", "middleName", "phone", "comment", "isArchived", "createdAt"),
             "coalSale" to setOf(
-                "saleDate", "kilograms", "locationNameSnapshot", "coalPricePerTonSnapshot", "deliveryPriceSnapshot",
+                "saleDate", "kilograms", "coalKind", "locationNameSnapshot", "coalPricePerTonSnapshot", "deliveryPriceSnapshot",
                 "coalAmount", "deliveryPrice", "totalAmount", "vehicleType", "driverId", "driverNameSnapshot",
                 "driverPaymentAmount", "comment", "createdAt",
             ),
@@ -450,7 +456,9 @@ class RecordCodecTest {
         val kinds = RecordCodec.decode<LivestockOperation>(Entities.livestockOperation, "o", JsonObject(emptyMap()))
         assertEquals("other", kinds.kind)
         assertEquals("seeding", RecordCodec.decode<AgroCalculation>(Entities.agroCalculation, "a", JsonObject(emptyMap())).kind)
-        assertEquals(650_000L, RecordCodec.decode<CoalSettings>(Entities.coalSettings, "c", JsonObject(emptyMap())).pricePerTonKopecks)
+        assertEquals(600_000L, RecordCodec.decode<CoalSettings>(Entities.coalSettings, "c", JsonObject(emptyMap())).pricePerTonKopecks)
+        assertEquals(700_000L, RecordCodec.decode<CoalSettings>(Entities.coalSettings, "c", JsonObject(emptyMap())).nutPricePerTonKopecks)
+        assertEquals("normal", RecordCodec.decode<CoalSale>(Entities.coalSale, "s", JsonObject(emptyMap())).coalKind)
     }
 
     @Test
