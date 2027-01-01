@@ -4,6 +4,8 @@ import Foundation
 struct CoalBackup: Codable, Equatable {
     struct Settings: Codable, Equatable {
         let pricePerTonKopecks: Int
+        /// Absent in files made before the kinds of coal: the default («Орех», 7 000 ₽/т) is restored then.
+        let nutPricePerTonKopecks: Int?
         let createdAt, updatedAt: Date
     }
 
@@ -28,6 +30,8 @@ struct CoalBackup: Codable, Equatable {
         let saleDate: Date
         let kilograms: Int
         let locationNameSnapshot: String
+        /// Absent in files made before the kinds of coal: the sale is «Обычный» then.
+        let coalKind: String?
         let coalPricePerTonSnapshot, deliveryPriceSnapshot: Int
         let coalAmount, deliveryPrice, totalAmount: Int
         let vehicleType: VehicleType
@@ -71,10 +75,12 @@ struct CoalBackup: Codable, Equatable {
         guard unique(locations, \.id), unique(drivers, \.id), unique(sales, \.id), unique(payments, \.id),
               unique(days, \.id) else { return false }
         if let settings, settings.pricePerTonKopecks <= 0 { return false }
+        if let settings, let nut = settings.nutPricePerTonKopecks, nut <= 0 { return false }
         let driverIds = Set(drivers.map(\.id))
         for s in sales {
             guard s.kilograms > 0, s.coalAmount >= 0, s.deliveryPrice >= 0, s.driverPaymentAmount >= 0,
                   s.totalAmount == s.coalAmount + s.deliveryPrice else { return false }
+            if let kind = s.coalKind, !CoalKind.isValid(kind) { return false }
             switch s.vehicleType {
             case .hired: guard let id = s.driverId, driverIds.contains(id) else { return false }
             case .own: guard s.driverId == nil, s.driverPaymentAmount == 0 else { return false }

@@ -48,8 +48,8 @@ final class RolesTests: XCTestCase {
         SyncedSave.allowed = { Roles.canEdit(role: "viewer", $0) }
 
         // Opening coal, livestock and the settings makes no rows (the server would refuse them).
-        XCTAssertEqual(CoalSettingsService(context: context).current().pricePerTonKopecks, CoalDefaults.pricePerTonKopecks)
-        XCTAssertEqual(CoalSaleService(context: context).newDraft().pricePerTon, CoalDefaults.pricePerTonKopecks)
+        XCTAssertEqual(CoalSettingsService(context: context).current().prices, CoalPrices())
+        XCTAssertEqual(CoalSaleService(context: context).newDraft().coalKind, "")
         LivestockService(context: context).ensureDefaults()
         FarmSettingsStore.current(in: context)
         XCTAssertEqual(try count(CoalSettings.self), 0)

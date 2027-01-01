@@ -11,6 +11,7 @@ struct CoalSaleFormView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(filter: #Predicate<DeliveryLocation> { $0.isActive == true }) private var locationRows: [DeliveryLocation]
     @Query(filter: #Predicate<Driver> { $0.isArchived == false }) private var driverRows: [Driver]
+    @Query private var settingsRows: [CoalSettings]
     @State private var draft: CoalSaleDraft?
     @State private var search = ""
     @State private var addingDriver = false
@@ -31,6 +32,9 @@ struct CoalSaleFormView: View {
             $0.fullName.compare($1.fullName, locale: Locale(identifier: "ru_RU")) == .orderedAscending
         }
     }
+
+    /// Both prices of the settings row: «Обычный» and «Орех».
+    private var prices: CoalPrices { settingsRows.first?.prices ?? CoalPrices() }
 
     var body: some View {
         Group {
@@ -74,6 +78,7 @@ struct CoalSaleFormView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 tonsSection(d)
+                kindSection(d)
                 locationSection(d)
                 vehicleSection(d)
                 if d.wrappedValue.vehicle == .hired { driverSection(d) }
@@ -146,6 +151,21 @@ struct CoalSaleFormView: View {
                             .background(selected ? Theme.primary : Theme.card, in: Capsule())
                             .buttonStyle(.plain)
                     }
+                }
+            }
+        }
+    }
+
+    private func kindSection(_ d: Binding<CoalSaleDraft>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle("Вид угля")
+            HStack(spacing: 10) {
+                ForEach(CoalKind.all, id: \.self) { kind in
+                    choiceTile(title: CoalKind.title(kind), subtitle: CoalMath.rubles(prices.forKind(kind)) + " за тонну",
+                               selected: d.wrappedValue.coalKind == kind, color: Theme.primary) {
+                        d.wrappedValue.choose(kind: kind, price: prices.forKind(kind))
+                    }
+                    .accessibilityIdentifier("kind-\(kind)")
                 }
             }
         }
@@ -230,7 +250,7 @@ struct CoalSaleFormView: View {
         let v = d.wrappedValue
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Уголь")
+                Text(v.coalKind.isEmpty ? "Уголь" : "Уголь · \(CoalKind.title(v.coalKind))")
                 Spacer()
                 Text("\(CoalMath.tonsText(v.kilograms ?? 0)) × \(CoalMath.rubles(v.pricePerTon))")
                     .foregroundStyle(.secondary)

@@ -205,6 +205,7 @@ final class BackupService {
         let settings = try context.fetch(FetchDescriptor<CoalSettings>(sortBy: [SortDescriptor(\.createdAt)])).first
         return CoalBackup(
             settings: settings.map { CoalBackup.Settings(pricePerTonKopecks: $0.pricePerTonKopecks,
+                                                         nutPricePerTonKopecks: $0.nutPricePerTonKopecks,
                                                          createdAt: $0.createdAt, updatedAt: $0.updatedAt) },
             locations: byId(try context.fetch(FetchDescriptor<DeliveryLocation>()), { $0.id }).map {
                 CoalBackup.Location(id: $0.id, name: $0.name, deliveryPriceKopecks: $0.deliveryPriceKopecks,
@@ -218,7 +219,7 @@ final class BackupService {
             },
             sales: byId(try context.fetch(FetchDescriptor<CoalSale>()), { $0.id }).map {
                 CoalBackup.Sale(id: $0.id, saleDate: $0.saleDate, kilograms: $0.kilograms,
-                                locationNameSnapshot: $0.locationNameSnapshot,
+                                locationNameSnapshot: $0.locationNameSnapshot, coalKind: $0.coalKindRaw,
                                 coalPricePerTonSnapshot: $0.coalPricePerTonSnapshot,
                                 deliveryPriceSnapshot: $0.deliveryPriceSnapshot, coalAmount: $0.coalAmount,
                                 deliveryPrice: $0.deliveryPrice, totalAmount: $0.totalAmount,
@@ -253,6 +254,7 @@ final class BackupService {
             }
             settingsRows.dropFirst().forEach { context.delete($0) }
             s.pricePerTonKopecks = b.pricePerTonKopecks
+            s.nutPricePerTonKopecks = b.nutPricePerTonKopecks ?? CoalDefaults.nutPricePerTonKopecks
             s.createdAt = b.createdAt
             s.updatedAt = b.updatedAt
         } else {
@@ -287,6 +289,7 @@ final class BackupService {
             s.saleDate = b.saleDate
             s.kilograms = b.kilograms
             s.locationNameSnapshot = b.locationNameSnapshot
+            s.coalKindRaw = b.coalKind ?? CoalKind.normal
             s.coalPricePerTonSnapshot = b.coalPricePerTonSnapshot
             s.deliveryPriceSnapshot = b.deliveryPriceSnapshot
             s.coalAmount = b.coalAmount

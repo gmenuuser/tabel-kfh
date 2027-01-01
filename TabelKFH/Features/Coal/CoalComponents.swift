@@ -76,7 +76,7 @@ struct CoalSaleCard: View {
                     Text(CoalMath.rubles(sale.totalAmount))
                         .font(.headline.monospacedDigit())
                 }
-                Text("\(CoalMath.tonsText(sale.kilograms)) · \(sale.locationNameSnapshot)")
+                Text("\(CoalMath.tonsText(sale.kilograms)) · \(sale.kindTitle) · \(sale.locationNameSnapshot)")
                     .font(.headline)
                 HStack(spacing: 6) {
                     Image(systemName: sale.vehicleType == .hired ? "truck.box" : "house")

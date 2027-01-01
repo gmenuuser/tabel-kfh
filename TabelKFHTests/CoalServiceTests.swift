@@ -26,6 +26,8 @@ final class CoalServiceTests: XCTestCase {
         days = CoalDayService(context: context, calendar: calendar, now: now)
         mungalov = try drivers.add(DriverDraft(lastName: "Мунгалов"))
         kaydolov = try drivers.add(DriverDraft(lastName: "Кайдолов"))
+        // These scenarios are written for the owner's price of «Обычный» 6 500 ₽/т (a fresh row is 6 000 / 7 000).
+        try settings.setPrice(kind: CoalKind.normal, kopecks: 650_000)
     }
 
     private var today: Date { calendar.dayStart(clock) }
@@ -36,8 +38,9 @@ final class CoalServiceTests: XCTestCase {
 
     /// Saves a sale «now», then moves the clock on a minute.
     @discardableResult
-    private func sell(_ tons: String, to place: String, by driver: Driver?) throws -> CoalSale {
+    private func sell(_ tons: String, to place: String, by driver: Driver?, kind: String = CoalKind.normal) throws -> CoalSale {
         var d = sales.newDraft()
+        d.choose(kind: kind, price: settings.prices.forKind(kind))
         d.tonsText = tons
         d.choose(try location(place))
         if let driver { d.choose(driver) } else { d.vehicle = .own }
@@ -47,7 +50,12 @@ final class CoalServiceTests: XCTestCase {
     }
 
     func testDefaultsAreSeededOnce() throws {
-        XCTAssertEqual(settings.pricePerTon, 650_000)
+        XCTAssertEqual(settings.pricePerTon, 650_000, "the price set in setUp")
+        XCTAssertEqual(CoalDefaults.pricePerTonKopecks, 600_000)
+        XCTAssertEqual(CoalDefaults.nutPricePerTonKopecks, 700_000)
+        let fresh = ModelContext(try makeModelContainer(inMemory: true))
+        XCTAssertEqual(CoalSettingsService(context: fresh).current().prices, CoalPrices(normal: 600_000, nut: 700_000),
+                       "a new store starts with «Обычный» 6 000 ₽ and «Орех» 7 000 ₽")
         let names = try settings.activeLocations().map { "\($0.name) \($0.deliveryPriceKopecks)" }
         XCTAssertEqual(names, ["Новоцурухайтуй 100000", "Приаргунск 120000"])
         try settings.removeLocation(try location("Приаргунск"))
@@ -218,11 +226,12 @@ final class CoalServiceTests: XCTestCase {
 
     func testPriceChangeKeepsSavedSales() throws {
         let old = try sell("2", to: "Новоцурухайтуй", by: mungalov)
-        try settings.setPricePerTon(700_000)
+        try settings.setPrice(kind: CoalKind.normal, kopecks: 700_000)
         try settings.updateLocation(try location("Новоцурухайтуй"), name: "Новоцурухайтуй",
                                     deliveryKopecks: 150_000, driverPaymentKopecks: nil)
         XCTAssertEqual(old.totalAmount, 1_400_000)
         XCTAssertEqual(old.coalPricePerTonSnapshot, 650_000)
+        XCTAssertEqual(old.coalKind, CoalKind.normal)
         XCTAssertFalse(old.isPriceAdjusted)
         let new = try sell("2", to: "Новоцурухайтуй", by: mungalov)
         XCTAssertEqual(new.totalAmount, 1_550_000)
@@ -232,10 +241,21 @@ final class CoalServiceTests: XCTestCase {
         try sales.update(old, with: edit)
         XCTAssertEqual(old.totalAmount, 1_400_000)
         XCTAssertEqual(old.comment, "позвонить")
+        // «Орех» has its own price: changing it leaves «Обычный» alone.
+        try settings.setPrice(kind: CoalKind.nut, kopecks: 800_000)
+        XCTAssertEqual(settings.prices, CoalPrices(normal: 700_000, nut: 800_000))
+        let nut = try sell("2", to: "Новоцурухайтуй", by: nil, kind: CoalKind.nut)
+        XCTAssertEqual(nut.coalKind, CoalKind.nut)
+        XCTAssertEqual(nut.kindTitle, "Орех")
+        XCTAssertEqual(nut.coalAmount, 1_600_000)
+        XCTAssertEqual(nut.totalAmount, 1_750_000)
+        XCTAssertEqual(nut.coalPricePerTonSnapshot, 800_000)
+        XCTAssertEqual(new.coalPricePerTonSnapshot, 700_000, "the ordinary sale keeps its price")
     }
 
     func testManualCorrectionKeepsListAndActualAmounts() throws {
         var d = sales.newDraft()
+        d.choose(kind: CoalKind.normal, price: settings.prices.normal)
         d.tonsText = "2"
         d.choose(try location("Новоцурухайтуй"))
         d.choose(mungalov)
@@ -269,9 +289,10 @@ final class CoalServiceTests: XCTestCase {
 
     func testValidation() throws {
         var d = sales.newDraft()
-        XCTAssertEqual(d.validationErrors, ["Укажите количество угля", "Выберите населённый пункт",
+        XCTAssertEqual(d.validationErrors, ["Укажите количество угля", "Выберите вид угля", "Выберите населённый пункт",
                                             "Выберите водителя наёмной машины", "Укажите оплату водителю, например 1000"])
         d.tonsText = "0"
+        d.choose(kind: CoalKind.normal, price: settings.prices.normal)
         d.choose(try location("Приаргунск"))
         XCTAssertTrue(d.validationErrors.contains("Количество угля должно быть больше нуля"))
         d.tonsText = "1,5"
@@ -281,10 +302,15 @@ final class CoalServiceTests: XCTestCase {
         XCTAssertTrue(d.isValid, "own vehicle needs no driver")
         d.tonsText = "101"
         XCTAssertFalse(d.isValid)
+        // A kind of coal unknown to the app is refused.
+        d.tonsText = "1"
+        d.choose(kind: "dust", price: 100)
+        XCTAssertEqual(d.validationErrors, ["Выберите вид угля"])
     }
 
     func testSecondSaveOfTheSameFormIsRefused() throws {
         var d = sales.newDraft()
+        d.choose(kind: CoalKind.normal, price: settings.prices.normal)
         d.tonsText = "1"
         d.choose(try location("Приаргунск"))
         d.vehicle = .own
@@ -357,7 +383,8 @@ final class CoalServiceTests: XCTestCase {
         XCTAssertTrue(back.isActive)
         XCTAssertEqual(back.deliveryPriceKopecks, 130_000)
         XCTAssertEqual(try settings.allLocations().count, 3, "a hidden village is shown again, not duplicated")
-        XCTAssertThrowsError(try settings.setPricePerTon(0))
+        XCTAssertThrowsError(try settings.setPrice(kind: CoalKind.normal, kopecks: 0))
+        XCTAssertThrowsError(try settings.setPrice(kind: "dust", kopecks: 100_000))
     }
 
     func testMonthReport() throws {

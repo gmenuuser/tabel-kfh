@@ -197,7 +197,8 @@ struct CoalPricesView: View {
 
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<DeliveryLocation> { $0.isActive == true }) private var locationRows: [DeliveryLocation]
-    @State private var priceText = ""
+    @State private var normalText = ""
+    @State private var nutText = ""
     @State private var editing: DeliveryLocation?
     @State private var adding = false
     @State private var removing: DeliveryLocation?
@@ -212,14 +213,18 @@ struct CoalPricesView: View {
         Form {
             Section {
                 HStack {
-                    Text("Цена угля за 1 тонну")
+                    Text("Обычный, ₽ за 1 тонну")
                     Spacer()
-                    RublesField(title: "6500", text: $priceText).frame(maxWidth: 150)
+                    RublesField(title: "6000", text: $normalText).frame(maxWidth: 120)
                 }
-                Button("Сохранить цену", action: savePrice)
-                    .disabled(CoalMath.parseRubles(priceText) == nil
-                              || CoalMath.parseRubles(priceText) == CoalSettingsService(context: context).pricePerTon)
-                if saved { Text("Цена сохранена").foregroundStyle(Theme.primary) }
+                HStack {
+                    Text("Орех, ₽ за 1 тонну")
+                    Spacer()
+                    RublesField(title: "7000", text: $nutText).frame(maxWidth: 120)
+                }
+                Button("Сохранить цены", action: savePrice)
+                    .disabled(normalKopecks == nil || nutKopecks == nil || !pricesChanged)
+                if saved { Text("Цены сохранены").foregroundStyle(Theme.primary) }
             } header: {
                 Text("Уголь")
             } footer: {
@@ -263,7 +268,9 @@ struct CoalPricesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .keyboardDoneButton()
         .onAppear {
-            priceText = CoalMath.rublesField(CoalSettingsService(context: context).pricePerTon)
+            let prices = CoalSettingsService(context: context).prices
+            normalText = CoalMath.rublesField(prices.normal)
+            nutText = CoalMath.rublesField(prices.nut)
         }
         .sheet(item: $editing) { l in
             NavigationStack { LocationFormView(location: l) }
@@ -284,10 +291,23 @@ struct CoalPricesView: View {
         .coalErrorAlert($message)
     }
 
+    private var normalKopecks: Int? { CoalMath.parseRubles(normalText) }
+    private var nutKopecks: Int? { CoalMath.parseRubles(nutText) }
+
+    /// True when a typed price differs from the saved one.
+    private var pricesChanged: Bool {
+        let prices = CoalSettingsService(context: context).prices
+        return (normalKopecks.map { $0 != prices.normal } ?? false)
+            || (nutKopecks.map { $0 != prices.nut } ?? false)
+    }
+
     private func savePrice() {
-        guard let kopecks = CoalMath.parseRubles(priceText) else { return }
+        guard let normal = normalKopecks, let nut = nutKopecks else { return }
         do {
-            try CoalSettingsService(context: context).setPricePerTon(kopecks)
+            let service = CoalSettingsService(context: context)
+            let prices = service.prices
+            if normal != prices.normal { try service.setPrice(kind: CoalKind.normal, kopecks: normal) }
+            if nut != prices.nut { try service.setPrice(kind: CoalKind.nut, kopecks: nut) }
             saved = true
         } catch {
             message = error.localizedDescription

@@ -38,7 +38,8 @@ struct CoalSaleScreen: View {
     /// The viewer reads the day; the form and the buttons that change it are inactive.
     private var canSell: Bool { session.canEdit(.coalSale) }
     private var closedAt: Date? { workDays.first { $0.date == today && $0.isClosed }?.closedAt }
-    private var pricePerTon: Int { settingsRows.first?.pricePerTonKopecks ?? CoalDefaults.pricePerTonKopecks }
+    /// Both prices of the settings row: «Обычный» and «Орех».
+    private var prices: CoalPrices { settingsRows.first?.prices ?? CoalPrices() }
 
     private var locations: [DeliveryLocation] {
         locationRows.sorted { $0.name.compare($1.name, locale: Locale(identifier: "ru_RU")) == .orderedAscending }
@@ -106,9 +107,10 @@ struct CoalSaleScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshDay() }
         }
-        .onChange(of: pricePerTon) { _, price in
-            // A new price set in «Цены» applies to the sale being typed in.
-            draft?.pricePerTon = price
+        .onChange(of: prices) { _, p in
+            // A new price set in «Цены» applies to the sale being typed in: its own kind's price.
+            let kind = draft?.coalKind ?? ""
+            if !kind.isEmpty { draft?.pricePerTon = p.forKind(kind) }
         }
         .sheet(isPresented: $addingDriver) {
             NavigationStack {
@@ -143,10 +145,12 @@ struct CoalSaleScreen: View {
     private var header: some View {
         let t = CoalTotals(todaySales)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Цена угля").font(.headline)
-                Spacer()
-                Text("\(CoalMath.rubles(pricePerTon)) за тонну").font(.headline.monospacedDigit())
+                Text("Обычный \(CoalMath.rubles(prices.normal)) · Орех \(CoalMath.rubles(prices.nut)) за тонну")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("pricePerTon")
             }
             HStack(spacing: 8) {
                 CoalStatTile(title: "Продаж сегодня", value: "\(t.salesCount)")
@@ -208,7 +212,20 @@ struct CoalSaleScreen: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                caption("2. Куда везти")
+                caption("2. Какой уголь")
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(CoalKind.all, id: \.self) { kind in
+                        tile(title: CoalKind.title(kind), subtitle: CoalMath.rubles(prices.forKind(kind)),
+                             selected: d.wrappedValue.coalKind == kind, color: Theme.primary,
+                             id: "kind-\(kind)") {
+                            d.wrappedValue.choose(kind: kind, price: prices.forKind(kind))
+                        }
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                caption("3. Куда везти")
                 if locations.isEmpty {
                     Text("Добавьте населённые пункты: «Ещё» → «Цены и населённые пункты».").foregroundStyle(.secondary)
                 }
@@ -224,7 +241,7 @@ struct CoalSaleScreen: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                caption("3. Чья машина")
+                caption("4. Чья машина")
                 LazyVGrid(columns: columns, spacing: 10) {
                     tile(title: "СВОЯ МАШИНА", subtitle: "без оплаты водителю",
                          selected: d.wrappedValue.vehicle == .own, color: CoalTheme.own, id: "vehicle-own") {

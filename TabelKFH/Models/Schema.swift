@@ -28,8 +28,65 @@ enum SchemaV2: VersionedSchema {
     static var versionIdentifier: Schema.Version { Schema.Version(2, 0, 0) }
 
     static var models: [any PersistentModel.Type] {
-        SchemaV1.models + [CoalSettings.self, DeliveryLocation.self, Driver.self, CoalSale.self,
+        SchemaV1.models + [SchemaV2.CoalSettings.self, DeliveryLocation.self, Driver.self, SchemaV2.CoalSale.self,
                            DriverPayment.self, CoalWorkDay.self]
+    }
+}
+
+/// The coal rows as they shipped in V2–V6, before the kinds of coal. V7 added `CoalSettings.nutPricePerTonKopecks`
+/// and `CoalSale.coalKindRaw`, so the old shape is frozen here for the migration from a V2–V6 store.
+extension SchemaV2 {
+    @Model final class CoalSettings {
+        var pricePerTonKopecks: Int
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(pricePerTonKopecks: Int, createdAt: Date, updatedAt: Date) {
+            self.pricePerTonKopecks = pricePerTonKopecks
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+
+    @Model final class CoalSale {
+        @Attribute(.unique) var id: UUID
+        var saleDate: Date
+        var kilograms: Int
+        var locationNameSnapshot: String
+        var coalPricePerTonSnapshot: Int
+        var deliveryPriceSnapshot: Int
+        var coalAmount: Int
+        var deliveryPrice: Int
+        var totalAmount: Int
+        var vehicleTypeRaw: String
+        var driverId: UUID?
+        var driverNameSnapshot: String
+        var driverPaymentAmount: Int
+        var comment: String
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(id: UUID = UUID(), saleDate: Date, kilograms: Int, locationNameSnapshot: String,
+             coalPricePerTonSnapshot: Int, deliveryPriceSnapshot: Int, coalAmount: Int, deliveryPrice: Int,
+             vehicleTypeRaw: String, driverId: UUID? = nil, driverNameSnapshot: String = "",
+             driverPaymentAmount: Int = 0, comment: String = "", createdAt: Date, updatedAt: Date) {
+            self.id = id
+            self.saleDate = saleDate
+            self.kilograms = kilograms
+            self.locationNameSnapshot = locationNameSnapshot
+            self.coalPricePerTonSnapshot = coalPricePerTonSnapshot
+            self.deliveryPriceSnapshot = deliveryPriceSnapshot
+            self.coalAmount = coalAmount
+            self.deliveryPrice = deliveryPrice
+            self.totalAmount = coalAmount + deliveryPrice
+            self.vehicleTypeRaw = vehicleTypeRaw
+            self.driverId = driverId
+            self.driverNameSnapshot = driverNameSnapshot
+            self.driverPaymentAmount = driverPaymentAmount
+            self.comment = comment
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
     }
 }
 
@@ -66,22 +123,36 @@ enum SchemaV6: VersionedSchema {
     }
 }
 
+/// V6 + the kinds of coal: «Орех» with its own price (`CoalSettings.nutPricePerTonKopecks`) and the kind of
+/// each sale (`CoalSale.coalKindRaw`, old rows read as «Обычный»).
+enum SchemaV7: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(7, 0, 0) }
+
+    static var models: [any PersistentModel.Type] {
+        [Employee.self, AttendanceRecord.self, FarmSettings.self, TimesheetSnapshot.self,
+         CoalSettings.self, DeliveryLocation.self, Driver.self, CoalSale.self, DriverPayment.self, CoalWorkDay.self,
+         LivestockCategory.self, LivestockOperation.self, SlaughterRecord.self, LivestockSettings.self,
+         AgroCalculation.self, WorkHoursMark.self, SyncOp.self, SyncShadow.self, SyncState.self]
+    }
+}
+
 enum TabelMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self]
     }
     static var stages: [MigrationStage] {
         [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
          .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
          .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
          .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
-         .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self)]
+         .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
+         .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self)]
     }
 }
 
 /// The app's store. `inMemory` wins over `url`; with neither, the default on-disk store is used.
 func makeModelContainer(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
-    let schema = Schema(versionedSchema: SchemaV6.self)
+    let schema = Schema(versionedSchema: SchemaV7.self)
     let configuration: ModelConfiguration
     if inMemory {
         configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)

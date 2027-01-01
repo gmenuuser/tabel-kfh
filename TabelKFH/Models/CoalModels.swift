@@ -27,18 +27,52 @@ enum VehicleType: String, Codable, CaseIterable {
     }
 }
 
+/// The two kinds of coal: «Обычный» (`normal`) and «Орех» (`nut`). A sale saved before the kinds existed has none
+/// and is shown as the ordinary one.
+enum CoalKind {
+    static let normal = "normal"
+    static let nut = "nut"
+    static let all = [normal, nut]
+
+    static func isValid(_ kind: String) -> Bool { kind == normal || kind == nut }
+
+    /// Anything but `nut` is the ordinary one.
+    static func of(_ kind: String) -> String { kind == nut ? nut : normal }
+
+    static func title(_ kind: String) -> String { kind == nut ? "Орех" : "Обычный" }
+}
+
+/// The two prices of the coal settings row.
+struct CoalPrices: Equatable {
+    var normal: Int
+    var nut: Int
+
+    init(normal: Int = CoalDefaults.pricePerTonKopecks, nut: Int = CoalDefaults.nutPricePerTonKopecks) {
+        self.normal = normal
+        self.nut = nut
+    }
+
+    func forKind(_ kind: String) -> Int { kind == CoalKind.nut ? nut : normal }
+}
+
 /// The coal price. One row per store, see `CoalSettingsService.current()`.
 @Model
 final class CoalSettings {
     var pricePerTonKopecks: Int
+    var nutPricePerTonKopecks: Int = CoalDefaults.nutPricePerTonKopecks
     var createdAt: Date
     var updatedAt: Date
 
-    init(pricePerTonKopecks: Int = CoalDefaults.pricePerTonKopecks, createdAt: Date, updatedAt: Date) {
+    init(pricePerTonKopecks: Int = CoalDefaults.pricePerTonKopecks,
+         nutPricePerTonKopecks: Int = CoalDefaults.nutPricePerTonKopecks,
+         createdAt: Date, updatedAt: Date) {
         self.pricePerTonKopecks = pricePerTonKopecks
+        self.nutPricePerTonKopecks = nutPricePerTonKopecks
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
+
+    var prices: CoalPrices { CoalPrices(normal: pricePerTonKopecks, nut: nutPricePerTonKopecks) }
 }
 
 /// A village the farm delivers to, with its delivery price for the buyer and the pay of a hired driver.
@@ -110,6 +144,8 @@ final class CoalSale {
     var saleDate: Date
     var kilograms: Int
     var locationNameSnapshot: String
+    /// The kind of coal: `normal` («Обычный») or `nut` («Орех»); old rows have the default, the ordinary one.
+    var coalKindRaw: String = CoalKind.normal
     /// The list prices at the moment of the sale.
     var coalPricePerTonSnapshot: Int
     var deliveryPriceSnapshot: Int
@@ -127,6 +163,7 @@ final class CoalSale {
     var updatedAt: Date
 
     init(id: UUID = UUID(), saleDate: Date, kilograms: Int, locationNameSnapshot: String,
+         coalKind: String = CoalKind.normal,
          coalPricePerTonSnapshot: Int, deliveryPriceSnapshot: Int, coalAmount: Int, deliveryPrice: Int,
          vehicleType: VehicleType, driverId: UUID? = nil, driverNameSnapshot: String = "",
          driverPaymentAmount: Int = 0, comment: String = "", createdAt: Date, updatedAt: Date) {
@@ -134,6 +171,7 @@ final class CoalSale {
         self.saleDate = saleDate
         self.kilograms = kilograms
         self.locationNameSnapshot = locationNameSnapshot
+        self.coalKindRaw = coalKind
         self.coalPricePerTonSnapshot = coalPricePerTonSnapshot
         self.deliveryPriceSnapshot = deliveryPriceSnapshot
         self.coalAmount = coalAmount
@@ -152,6 +190,15 @@ final class CoalSale {
         get { VehicleType(rawValue: vehicleTypeRaw) ?? .own }
         set { vehicleTypeRaw = newValue.rawValue }
     }
+
+    /// `normal` or `nut`; anything else (an old row) reads as `normal`.
+    var coalKind: String {
+        get { CoalKind.of(coalKindRaw) }
+        set { coalKindRaw = newValue }
+    }
+
+    /// «Обычный» or «Орех» for the cards and lists.
+    var kindTitle: String { CoalKind.title(coalKindRaw) }
 
     /// The amount at the list prices of the moment of the sale.
     var listTotal: Int {
@@ -217,7 +264,10 @@ final class CoalWorkDay {
 
 /// The owner's starting prices.
 enum CoalDefaults {
-    static let pricePerTonKopecks = 650_000
+    /// «Обычный», 6 000 ₽/т.
+    static let pricePerTonKopecks = 600_000
+    /// «Орех», 7 000 ₽/т.
+    static let nutPricePerTonKopecks = 700_000
     static let locations: [(name: String, deliveryKopecks: Int)] = [
         ("Новоцурухайтуй", 100_000),
         ("Приаргунск", 120_000),

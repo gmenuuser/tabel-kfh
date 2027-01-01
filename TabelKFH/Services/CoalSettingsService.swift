@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// «Цены»: the coal price per ton and the villages with their delivery prices.
+/// «Цены»: the coal prices per ton («Обычный» and «Орех») and the villages with their delivery prices.
 /// Changing a price never touches saved sales: each sale keeps its own copy.
 @MainActor
 final class CoalSettingsService {
@@ -13,8 +13,8 @@ final class CoalSettingsService {
         self.now = now
     }
 
-    /// The settings row. On the first call it is created with 6500 ₽/т, and the owner's two villages
-    /// (Новоцурухайтуй 1000 ₽, Приаргунск 1200 ₽) are added once.
+    /// The settings row. On the first call it is created with 6 000 ₽/т («Обычный») and 7 000 ₽/т («Орех»),
+    /// and the owner's two villages (Новоцурухайтуй 1000 ₽, Приаргунск 1200 ₽) are added once.
     @discardableResult
     func current() -> CoalSettings {
         var descriptor = FetchDescriptor<CoalSettings>(sortBy: [SortDescriptor(\.createdAt)])
@@ -38,13 +38,23 @@ final class CoalSettingsService {
 
     var pricePerTon: Int { current().pricePerTonKopecks }
 
-    func setPricePerTon(_ kopecks: Int) throws {
+    /// Both prices of the row: «Обычный» and «Орех».
+    var prices: CoalPrices { current().prices }
+
+    /// Sets the price of one kind of coal, in kopecks per ton. The other kind's price is left alone.
+    func setPrice(kind: String, kopecks: Int) throws {
+        guard CoalKind.isValid(kind) else { throw CoalError.invalid(["Вид угля — «Обычный» или «Орех»"]) }
         guard kopecks > 0, kopecks <= CoalMath.maxKopecks else {
             throw CoalError.invalid(["Цена угля — больше нуля и не больше 10 000 000 ₽ за тонну"])
         }
         let settings = current()
-        guard settings.pricePerTonKopecks != kopecks else { return }
-        settings.pricePerTonKopecks = kopecks
+        if kind == CoalKind.nut {
+            guard settings.nutPricePerTonKopecks != kopecks else { return }
+            settings.nutPricePerTonKopecks = kopecks
+        } else {
+            guard settings.pricePerTonKopecks != kopecks else { return }
+            settings.pricePerTonKopecks = kopecks
+        }
         settings.updatedAt = now()
         try context.syncedSave()
     }

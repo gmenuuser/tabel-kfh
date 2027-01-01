@@ -107,6 +107,47 @@ final class CoalPersistenceTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Driver>()), 1)
     }
 
+    /// A store written exactly as the shipped app wrote schema V6 (before the kinds of coal), no migration plan.
+    private func makeVersion6Container(url: URL) throws -> ModelContainer {
+        let schema = Schema(versionedSchema: SchemaV6.self)
+        let configuration = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
+        return try ModelContainer(for: schema, configurations: [configuration])
+    }
+
+    func testVersion6StoreKeepsCoalRowsAndGetsKinds() throws {
+        let url = directory.appendingPathComponent("v6.store")
+        let created = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let saleId = UUID()
+        do {
+            let container = try makeVersion6Container(url: url)
+            let context = ModelContext(container)
+            // V6 lists the coal rows in their old shape: the frozen copies of SchemaV2.
+            context.insert(SchemaV2.CoalSettings(pricePerTonKopecks: 650_000, createdAt: created, updatedAt: created))
+            context.insert(SchemaV2.CoalSale(id: saleId, saleDate: created, kilograms: 2000,
+                                             locationNameSnapshot: "Новоцурухайтуй",
+                                             coalPricePerTonSnapshot: 650_000, deliveryPriceSnapshot: 100_000,
+                                             coalAmount: 1_300_000, deliveryPrice: 100_000,
+                                             vehicleTypeRaw: "hired", driverNameSnapshot: "Мунгалов",
+                                             driverPaymentAmount: 100_000, comment: "до обеда",
+                                             createdAt: created, updatedAt: created))
+            try context.save()
+        }
+
+        let container = try makeModelContainer(url: url)
+        let context = ModelContext(container)
+        let settings = try XCTUnwrap(try context.fetch(FetchDescriptor<CoalSettings>()).first)
+        XCTAssertEqual(settings.pricePerTonKopecks, 650_000, "the owner's price survives")
+        XCTAssertEqual(settings.nutPricePerTonKopecks, 700_000, "«Орех» starts at 7 000 ₽")
+        let sale = try XCTUnwrap(try context.fetch(FetchDescriptor<CoalSale>()).first)
+        XCTAssertEqual(sale.id, saleId)
+        XCTAssertEqual(sale.kilograms, 2000)
+        XCTAssertEqual(sale.totalAmount, 1_400_000)
+        XCTAssertEqual(sale.comment, "до обеда")
+        XCTAssertEqual(sale.coalKindRaw, CoalKind.normal, "an old sale is stored as «Обычный»")
+        XCTAssertEqual(sale.coalKind, CoalKind.normal)
+        XCTAssertEqual(sale.kindTitle, "Обычный")
+    }
+
     // Spec 18: coal data is kept after the app restarts.
     func testCoalDataSurvivesRestart() throws {
         let url = directory.appendingPathComponent("coal.store")

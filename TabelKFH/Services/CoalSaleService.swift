@@ -10,7 +10,10 @@ struct CoalSaleDraft: Equatable {
     /// The chosen village and its prices at the moment it was chosen.
     var locationName = ""
     var listDeliveryPrice = 0
-    var pricePerTon: Int
+    /// The chosen kind of coal: `normal` or `nut`; empty until chosen.
+    var coalKind = ""
+    /// The price per ton of the chosen kind, at the moment it was chosen.
+    var pricePerTon = 0
     var vehicle: VehicleType = .hired
     var driverId: UUID?
     var driverName = ""
@@ -22,9 +25,8 @@ struct CoalSaleDraft: Equatable {
     var manualDeliveryText = ""
     var comment = ""
 
-    init(saleDate: Date, pricePerTon: Int) {
+    init(saleDate: Date) {
         self.saleDate = saleDate
-        self.pricePerTon = pricePerTon
     }
 
     var kilograms: Int? { CoalMath.parseTons(tonsText) }
@@ -43,6 +45,12 @@ struct CoalSaleDraft: Equatable {
 
     /// 0 for the own vehicle.
     var driverPayment: Int { vehicle == .hired ? CoalMath.parseRubles(driverPaymentText) ?? 0 : 0 }
+
+    /// Takes the kind of coal and its current price per ton; the driver's pay follows the village.
+    mutating func choose(kind: String, price: Int) {
+        coalKind = kind
+        pricePerTon = price
+    }
 
     /// Takes the village and its current prices; the driver's pay follows the village.
     mutating func choose(_ location: DeliveryLocation) {
@@ -73,6 +81,7 @@ struct CoalSaleDraft: Equatable {
             errors.append(tonsText.trimmingCharacters(in: .whitespaces).isEmpty
                           ? "Укажите количество угля" : "Количество угля — число, например 1,5")
         }
+        if !CoalKind.isValid(coalKind) { errors.append("Выберите вид угля") }
         if locationName.isEmpty { errors.append("Выберите населённый пункт") }
         if vehicle == .hired {
             if driverId == nil { errors.append("Выберите водителя наёмной машины") }
@@ -98,11 +107,13 @@ struct CoalSaleDraft: Equatable {
 extension CoalSaleDraft {
     /// The form of a saved sale: its own prices, not today's.
     init(_ s: CoalSale) {
-        self.init(saleDate: s.saleDate, pricePerTon: s.coalPricePerTonSnapshot)
+        self.init(saleDate: s.saleDate)
         id = s.id
         tonsText = CoalMath.tons(s.kilograms).replacingOccurrences(of: "\u{00A0}", with: "")
         locationName = s.locationNameSnapshot
         listDeliveryPrice = s.deliveryPriceSnapshot
+        coalKind = s.coalKind
+        pricePerTon = s.coalPricePerTonSnapshot
         vehicle = s.vehicleType
         driverId = s.driverId
         driverName = s.driverNameSnapshot
@@ -130,9 +141,9 @@ final class CoalSaleService {
         self.now = now
     }
 
-    /// An empty form at the current coal price, dated now.
+    /// An empty form dated now: the kind of coal is chosen in the form.
     func newDraft() -> CoalSaleDraft {
-        CoalSaleDraft(saleDate: now(), pricePerTon: CoalSettingsService(context: context, now: now).pricePerTon)
+        CoalSaleDraft(saleDate: now())
     }
 
     /// «СОХРАНИТЬ ПРОДАЖУ».
@@ -211,6 +222,7 @@ final class CoalSaleService {
         s.saleDate = d.saleDate
         s.kilograms = d.kilograms ?? 0
         s.locationNameSnapshot = d.locationName
+        s.coalKindRaw = d.coalKind
         s.coalPricePerTonSnapshot = d.pricePerTon
         s.deliveryPriceSnapshot = d.listDeliveryPrice
         s.coalAmount = d.coalAmount

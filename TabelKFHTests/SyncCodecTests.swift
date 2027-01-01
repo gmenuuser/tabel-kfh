@@ -48,9 +48,10 @@ final class SyncCodecTests: XCTestCase {
 
     private func sale() -> CoalSale {
         CoalSale(id: UUID(), saleDate: t1, kilograms: 1500, locationNameSnapshot: "Приаргунск",
-                 coalPricePerTonSnapshot: 650_000, deliveryPriceSnapshot: 120_000, coalAmount: 975_000,
-                 deliveryPrice: 120_000, vehicleType: .hired, driverId: uuidB, driverNameSnapshot: "Мунгалов Сергей",
-                 driverPaymentAmount: 100_000, comment: "до обеда", createdAt: t1, updatedAt: t2)
+                 coalKind: CoalKind.nut, coalPricePerTonSnapshot: 700_000, deliveryPriceSnapshot: 120_000,
+                 coalAmount: 1_050_000, deliveryPrice: 120_000, vehicleType: .hired, driverId: uuidB,
+                 driverNameSnapshot: "Мунгалов Сергей", driverPaymentAmount: 100_000, comment: "до обеда",
+                 createdAt: t1, updatedAt: t2)
     }
 
     private func agro() -> AgroCalculation {
@@ -105,8 +106,11 @@ final class SyncCodecTests: XCTestCase {
     }
 
     func testRoundTripCoalSettings() throws {
-        let s = try roundTrip(CoalSettings(pricePerTonKopecks: 700_000, createdAt: t1, updatedAt: t2))
+        let s = try roundTrip(CoalSettings(pricePerTonKopecks: 700_000, nutPricePerTonKopecks: 750_000,
+                                           createdAt: t1, updatedAt: t2))
         XCTAssertEqual(s.pricePerTonKopecks, 700_000)
+        XCTAssertEqual(s.nutPricePerTonKopecks, 750_000)
+        XCTAssertEqual(s.prices, CoalPrices(normal: 700_000, nut: 750_000))
     }
 
     func testRoundTripDeliveryLocation() throws {
@@ -125,11 +129,16 @@ final class SyncCodecTests: XCTestCase {
     func testRoundTripCoalSale() throws {
         let s = try roundTrip(sale())
         XCTAssertEqual(s.vehicleType, .hired)
-        XCTAssertEqual(s.totalAmount, 1_095_000)
+        XCTAssertEqual(s.totalAmount, 1_170_000)
         XCTAssertEqual(s.driverId, uuidB)
-        try roundTrip(CoalSale(saleDate: t1, kilograms: 500, locationNameSnapshot: "Луговое", coalPricePerTonSnapshot: 650_000,
-                               deliveryPriceSnapshot: 0, coalAmount: 325_000, deliveryPrice: 0, vehicleType: .own,
-                               createdAt: t1, updatedAt: t1))
+        XCTAssertEqual(s.coalKind, CoalKind.nut)
+        XCTAssertEqual(s.kindTitle, "Орех")
+        let own = try roundTrip(CoalSale(saleDate: t1, kilograms: 500, locationNameSnapshot: "Луговое",
+                                         coalPricePerTonSnapshot: 600_000, deliveryPriceSnapshot: 0,
+                                         coalAmount: 300_000, deliveryPrice: 0, vehicleType: .own,
+                                         createdAt: t1, updatedAt: t1))
+        XCTAssertEqual(own.coalKind, CoalKind.normal, "a sale saved without a kind is the ordinary one")
+        XCTAssertEqual(own.kindTitle, "Обычный")
     }
 
     func testRoundTripDriverPayment() throws {
@@ -179,7 +188,7 @@ final class SyncCodecTests: XCTestCase {
     // MARK: - The site's field names and shapes
 
     func testFieldNamesMatchSite() {
-        assertKeys(sale(), contain: ["saleDate", "kilograms", "locationNameSnapshot", "coalPricePerTonSnapshot",
+        assertKeys(sale(), contain: ["saleDate", "kilograms", "locationNameSnapshot", "coalKind", "coalPricePerTonSnapshot",
                                      "deliveryPriceSnapshot", "coalAmount", "deliveryPrice", "totalAmount", "vehicleType",
                                      "driverId", "driverNameSnapshot", "driverPaymentAmount", "comment", "createdAt"])
         assertKeys(employee(), contain: ["lastName", "firstName", "patronymic", "position", "hireDate", "dismissalDate",
@@ -191,7 +200,7 @@ final class SyncCodecTests: XCTestCase {
         assertKeys(SlaughterRecord(operationId: uuidA, reason: .meat, createdAt: t1),
                    contain: ["operationId", "reason", "liveWeightGrams", "carcassWeightGrams", "meatWeightGrams", "createdAt"])
         assertKeys(agro(), contain: ["kind", "title", "inputs", "lines", "createdAt", "updatedAt"])
-        assertKeys(CoalSettings(createdAt: t1, updatedAt: t1), contain: ["pricePerTonKopecks"])
+        assertKeys(CoalSettings(createdAt: t1, updatedAt: t1), contain: ["pricePerTonKopecks", "nutPricePerTonKopecks"])
         assertKeys(DeliveryLocation(name: "Луговое", deliveryPriceKopecks: 1, createdAt: t1),
                    contain: ["name", "deliveryPriceKopecks", "driverPaymentKopecks", "isActive", "createdAt"])
         assertKeys(Driver(lastName: "М", createdAt: t1),
@@ -209,6 +218,8 @@ final class SyncCodecTests: XCTestCase {
         let s = sale().syncFields()
         XCTAssertEqual(s["vehicleType"], .string("hired"), "…Raw goes without Raw")
         XCTAssertNil(s["vehicleTypeRaw"])
+        XCTAssertEqual(s["coalKind"], .string("nut"), "…Raw goes without Raw")
+        XCTAssertNil(s["coalKindRaw"])
         XCTAssertEqual(s["driverId"], .string("6f1c2a3e-0000-4000-8000-00000000000b"), "UUIDs in lowercase")
         XCTAssertEqual(s["saleDate"], .string("2026-11-06T15:00:00.123Z"), "ISO 8601 with milliseconds, as toISOString")
         XCTAssertEqual(s["kilograms"], .int(1500))
@@ -262,6 +273,8 @@ final class SyncCodecTests: XCTestCase {
         XCTAssertEqual(farm.farmName, "КФХ Иванов")
         let coal = try context.fetch(FetchDescriptor<CoalSettings>())
         XCTAssertEqual(coal.map(\.pricePerTonKopecks), [2])
+        XCTAssertEqual(coal.first?.nutPricePerTonKopecks, CoalDefaults.nutPricePerTonKopecks,
+                       "old settings without the nut price keep the default")
         XCTAssertTrue(try SyncCodec.find(.coalSettings, id: UUID(), in: context) === coal.first)
     }
 
@@ -331,6 +344,18 @@ final class SyncCodecTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<Employee>()).count, 1, "inserting a known id updates it")
         XCTAssertTrue(e.isArchived)
         XCTAssertEqual(e.lastName, "Иванов")
+
+        // An old sale without a kind is the ordinary one; old settings without the nut price keep 7 000 ₽.
+        let saleId = UUID()
+        try SyncCodec.insert(.coalSale, id: saleId, fields: ["kilograms": .int(1000), "locationNameSnapshot": .string("Луговое")],
+                             into: context)
+        let sale = try XCTUnwrap(try SyncCodec.find(.coalSale, id: saleId, in: context) as? CoalSale)
+        XCTAssertEqual(sale.coalKind, CoalKind.normal)
+        XCTAssertEqual(sale.kindTitle, "Обычный")
+        try SyncCodec.insert(.coalSettings, id: StableId.coalSettings, fields: ["pricePerTonKopecks": .int(650_000)],
+                             into: context)
+        let settings = try XCTUnwrap(try SyncCodec.find(.coalSettings, id: StableId.coalSettings, in: context) as? CoalSettings)
+        XCTAssertEqual(settings.prices, CoalPrices(normal: 650_000, nut: 700_000))
     }
 
     func testAttendanceRecordLinksEmployee() throws {

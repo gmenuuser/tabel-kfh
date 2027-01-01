@@ -468,12 +468,14 @@ extension CoalSettings: SyncRecordable {
     var syncId: UUID { StableId.coalSettings }
 
     func syncFields() -> SyncFields {
-        ["pricePerTonKopecks": .int(pricePerTonKopecks), "createdAt": .from(createdAt), "updatedAt": .from(updatedAt)]
+        ["pricePerTonKopecks": .int(pricePerTonKopecks), "nutPricePerTonKopecks": .int(nutPricePerTonKopecks),
+         "createdAt": .from(createdAt), "updatedAt": .from(updatedAt)]
     }
 
     func apply(_ fields: SyncFields) {
         let r = FieldReader(fields)
         if let v = r.int("pricePerTonKopecks") { pricePerTonKopecks = v }
+        if let v = r.int("nutPricePerTonKopecks") { nutPricePerTonKopecks = v }
         if let v = r.date("createdAt") { createdAt = v }
         if let v = r.date("updatedAt") { updatedAt = v }
     }
@@ -540,6 +542,7 @@ extension CoalSale: SyncRecordable {
         f["saleDate"] = .from(saleDate)
         f["kilograms"] = .int(kilograms)
         f["locationNameSnapshot"] = .string(locationNameSnapshot)
+        f["coalKind"] = .string(coalKindRaw)
         f["coalPricePerTonSnapshot"] = .int(coalPricePerTonSnapshot)
         f["deliveryPriceSnapshot"] = .int(deliveryPriceSnapshot)
         f["coalAmount"] = .int(coalAmount)
@@ -561,6 +564,7 @@ extension CoalSale: SyncRecordable {
         if let v = r.date("saleDate") { saleDate = v }
         if let v = r.int("kilograms") { kilograms = v }
         if let v = r.string("locationNameSnapshot") { locationNameSnapshot = v }
+        if let v = r.string("coalKind") { coalKindRaw = v }
         if let v = r.int("coalPricePerTonSnapshot") { coalPricePerTonSnapshot = v }
         if let v = r.int("deliveryPriceSnapshot") { deliveryPriceSnapshot = v }
         if let v = r.int("coalAmount") { coalAmount = v }

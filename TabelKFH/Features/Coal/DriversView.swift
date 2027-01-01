@@ -160,7 +160,7 @@ struct DriverDetailView: View {
                 ForEach(sales) { s in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(CoalMath.tonsText(s.kilograms)) · \(s.locationNameSnapshot)")
+                            Text("\(CoalMath.tonsText(s.kilograms)) · \(s.kindTitle) · \(s.locationNameSnapshot)")
                             Text(CoalText.dateTime(s.saleDate)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
