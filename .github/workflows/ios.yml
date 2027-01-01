@@ -71,6 +71,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -5
           mkdir -p build/ipa/Payload
           cp -R build/TabelKFH.xcarchive/Products/Applications/TabelKFH.app build/ipa/Payload/
+          # Ad-hoc signature: ESign and other re-signers call a completely unsigned app «damaged» — the binary has
+          # no signature to replace. The signature is not trusted by iOS as is; Sideloadly/ESign re-sign it.
+          codesign --force --sign - build/ipa/Payload/TabelKFH.app
+          codesign --verify --verbose=2 build/ipa/Payload/TabelKFH.app
           (cd build/ipa && zip -qry ../TabelKFH-unsigned.ipa Payload)
           ls -la build/TabelKFH-unsigned.ipa
 
