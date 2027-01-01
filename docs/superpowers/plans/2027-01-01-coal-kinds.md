@@ -1,6 +1,6 @@
 # Виды угля («Обычный» и «Орех») — план реализации
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Два вида угля — «Обычный» (6000 ₽/т) и «Орех» (7000 ₽/т): свои цены в настройках, выбор вида в продаже, вид в карточках/списке/истории — на сервере, сайте, Android и iPhone.
 
@@ -41,7 +41,7 @@
 **Interfaces:**
 - Produces: сообщения `'Вид угля — «Обычный» или «Орех»'`, `'Цена угля «Орех» — целое число копеек'`.
 
-- [ ] **Step 1: Написать падающий тест** `server/test/coal-kinds.test.ts`
+- [x] **Step 1: Написать падающий тест** `server/test/coal-kinds.test.ts`
 
 ```ts
 import { test } from 'node:test';
@@ -82,12 +82,12 @@ test('coalSettings: nutPricePerTonKopecks — целое ≥ 0; без поля 
 });
 ```
 
-- [ ] **Step 2: Проверить, что тест падает** (`cd server && npm test`; тестовый Postgres — `docker start kfh-test-db` или `npm run test:db`).
-- [ ] **Step 3: Реализовать в `server/src/entities.ts`**
+- [x] **Step 2: Проверить, что тест падает** (`cd server && npm test`; тестовый Postgres — `docker start kfh-test-db` или `npm run test:db`).
+- [x] **Step 3: Реализовать в `server/src/entities.ts`**
   - в `case 'coalSale'` перед `break`: `if (d.coalKind !== undefined) need(d.coalKind === 'normal' || d.coalKind === 'nut', 'Вид угля — «Обычный» или «Орех»');`
   - новый `case 'coalSettings': if (d.nutPricePerTonKopecks !== undefined) need(nonNegativeInt(d.nutPricePerTonKopecks), 'Цена угля «Орех» — целое число копеек'); break;`
-- [ ] **Step 4: `cd server && npm test` — всё зелёное; `npm run typecheck`.**
-- [ ] **Step 5: Commit** `fix(coal): сервер проверяет coalKind и цену «Ореха»`
+- [x] **Step 4: `cd server && npm test` — всё зелёное; `npm run typecheck`.**
+- [x] **Step 5: Commit** `fix(coal): сервер проверяет coalKind и цену «Ореха»`
 
 ---
 
@@ -106,16 +106,16 @@ test('coalSettings: nutPricePerTonKopecks — целое ≥ 0; без поля 
 - `needsCoalKindsMigration(settings: Record<string, unknown> | undefined): boolean` — `!!settings && typeof settings.nutPricePerTonKopecks !== 'number'`
 - `coalKindsMigration(): { pricePerTonKopecks: number; nutPricePerTonKopecks: number }` — 600000/700000
 
-- [ ] **Step 1: Написать `web/test/coal.test.ts`**
+- [x] **Step 1: Написать `web/test/coal.test.ts`**
   - `coalKindTitle(undefined|'normal'|'') === 'Обычный'`, `coalKindTitle('nut') === 'Орех'`
   - `coalPrices(undefined)` → `{ normal: 600000, nut: 700000 }`; `coalPrices({ pricePerTonKopecks: 650000 })` → `{ normal: 650000, nut: 700000 }`; `coalPrices({ pricePerTonKopecks: 600000, nutPricePerTonKopecks: 750000 })` → nut 750000
   - `needsCoalKindsMigration(undefined) === false`; `({pricePerTonKopecks: 650000}) === true`; `({nutPricePerTonKopecks: 700000}) === false`
   - `coalAmount(2000, coalPrices(undefined).nut) === 1_400_000` (импорт `coalAmount` из `../src/lib/domain.ts`)
   - `COAL_KINDS` — порядок Обычный, Орех
-- [ ] **Step 2: `cd web && npm test` — красный (модуля нет).**
-- [ ] **Step 3: Написать `web/src/lib/coal.ts`** (без импортов из React).
-- [ ] **Step 4: `cd web && npm test` — зелёный; `npm run build`.**
-- [ ] **Step 5: Commit** `feat(coal): виды угля — помощники цен и миграции на сайте`
+- [x] **Step 2: `cd web && npm test` — красный (модуля нет).**
+- [x] **Step 3: Написать `web/src/lib/coal.ts`** (без импортов из React).
+- [x] **Step 4: `cd web && npm test` — зелёный; `npm run build`.**
+- [x] **Step 5: Commit** `feat(coal): виды угля — помощники цен и миграции на сайте`
 
 ---
 
@@ -127,10 +127,10 @@ test('coalSettings: nutPricePerTonKopecks — целое ≥ 0; без поля 
 **Interfaces:**
 - Consumes: `web/src/lib/coal.ts` (Task 2), `coalAmount`, `parseRubles`, `parseTons`, `rubles`, `rublesField`, `tons` из `../lib/domain.ts`.
 
-- [ ] **Step 1: `useCoalDefaults()`**: возвращает `{ prices, locations }`; эффект:
+- [x] **Step 1: `useCoalDefaults()`**: возвращает `{ prices, locations }`; эффект:
   - при `canWrite(session.role,'coalSettings')`: если записей нет — `engine.save('coalSettings', SETTINGS_ID, { pricePerTonKopecks: 600000, nutPricePerTonKopecks: 700000 })`; если запись есть и `needsCoalKindsMigration(settings[0].data)` — `engine.save('coalSettings', SETTINGS_ID, coalKindsMigration())`;
   - `prices = coalPrices(settings[0]?.data)`; зависимости эффекта: `settings.length`, `legacy` (булев `needsCoalKindsMigration(settings[0]?.data)`), `locations.length`, `status.lastSyncAt`, `status.online`, `engine`, `session.role`.
-- [ ] **Step 2: `CoalPage`**:
+- [x] **Step 2: `CoalPage`**:
   - `const [kind, setKind] = useState<CoalKind | null>(null);`
   - `const price = kind ? prices[kind] : 0;` (уголь считается 0, пока вид не выбран);
   - в `save()`: `if (!kind) errors.push('Выберите вид угля');` (после проверки тонн, до «Выберите, куда везти»); в данные продажи добавить `coalKind: kind`;
@@ -138,11 +138,11 @@ test('coalSettings: nutPricePerTonKopecks — целое ≥ 0; без поля 
   - в форме после тонн: `<div className="caption">2. Какой уголь</div>` + `choices` из `COAL_KINDS`: кнопка `<strong>{title}</strong><span>{rubles(prices[id])}</span>`, класс `on` когда выбран; нумерация дальше: «3. Куда везти», «4. Чья машина»;
   - в расчёте строка «Уголь: N т × {rubles(price)}»;
   - в карточке продажи: `{tons(...)} т · {coalKindTitle(s.data.coalKind)} · {locationNameSnapshot}`.
-- [ ] **Step 3: `PricesPage`**:
+- [x] **Step 3: `PricesPage`**:
   - два поля (`Обычный, ₽ за тонну`, `Орех, ₽ за тонну`), кнопка «Сохранить цены»: оба `parseRubles` > 0, иначе ошибка `Укажите цены: числа больше нуля`; сохраняет `{ pricePerTonKopecks: a, nutPricePerTonKopecks: b }` одним `engine.save('coalSettings', SETTINGS_ID, …)`;
   - примечание: «Новая цена действует для новых продаж; сохранённые продажи остаются по своим ценам.»
-- [ ] **Step 4: `cd web && npm test && npm run build` — зелёные.**
-- [ ] **Step 5: Commit** `feat(coal): выбор вида в продаже и две цены в «Ценах» на сайте`
+- [x] **Step 4: `cd web && npm test && npm run build` — зелёные.**
+- [x] **Step 5: Commit** `feat(coal): выбор вида в продаже и две цены в «Ценах» на сайте`
 
 ---
 
@@ -162,10 +162,10 @@ test('coalSettings: nutPricePerTonKopecks — целое ≥ 0; без поля 
 - `CoalRules.newDraft(id: String, now: Instant): CoalSaleDraft` (без цены); `CoalRules.saveSale/updateSale` пишут `coalKind` через `apply`; `CoalRules.serverErrors(sale)` — непустой и невалидный `coalKind` → «Вид угля — «Обычный» или «Орех»»; `CoalRules.setPrice(settings, kind, kopecks, now)` вместо `setPricePerTon` (ошибки: «Вид угля — «Обычный» или «Орех»» / «Цена угля — больше нуля и не больше 10 000 000 ₽ за тонну»; то же значение → тот же объект; меняет нужное поле цены и `updatedAt`).
 - `BackupCodec`: в `settings` — `"nutPricePerTonKopecks"`, в `sales` — `"coalKind"` (схема 5 не меняется).
 
-- [ ] **Step 1: Тесты (сначала падающие)**: `CoalKind.title/of/isValid`; 2 т «Орех» по 700000 → `listCoalAmount == 1_400_000`, итог с доставкой 1_500_000; `newDraft` без вида → ошибка «Выберите вид угля»; `chooseKind` + сохранение → `sale.coalKind == "nut"`, `coalPricePerTonSnapshot == 700_000`; правка старой продажи без вида (`from`) → «Обычный», цена снимка сохраняется; `setPrice(settings, NUT, 750_000)` меняет только `nutPricePerTonKopecks`, `setPrice(NORMAL, …)` — только `pricePerTonKopecks`, одинаковое значение → тот же объект, 0 → ошибка; `serverErrors` с `coalKind="foo"` → ошибка, с `""` и `"normal"` — пусто; `RecordCodecTest` — ключи `nutPricePerTonKopecks` и `coalKind` в encode; `BackupCodecTest` — round-trip новых полей.
-- [ ] **Step 2: Реализовать модели и правила (см. Interfaces).**
-- [ ] **Step 3: `JAVA_HOME=C:/Users/KRAKEN/tools/latest17 ANDROID_HOME=C:/Users/KRAKEN/tools/android-sdk android/gradlew -p android :core:test` — зелёные.**
-- [ ] **Step 4: Commit** `feat(coal): виды угля в ядре Android (модели, правила, копия)`
+- [x] **Step 1: Тесты (сначала падающие)**: `CoalKind.title/of/isValid`; 2 т «Орех» по 700000 → `listCoalAmount == 1_400_000`, итог с доставкой 1_500_000; `newDraft` без вида → ошибка «Выберите вид угля»; `chooseKind` + сохранение → `sale.coalKind == "nut"`, `coalPricePerTonSnapshot == 700_000`; правка старой продажи без вида (`from`) → «Обычный», цена снимка сохраняется; `setPrice(settings, NUT, 750_000)` меняет только `nutPricePerTonKopecks`, `setPrice(NORMAL, …)` — только `pricePerTonKopecks`, одинаковое значение → тот же объект, 0 → ошибка; `serverErrors` с `coalKind="foo"` → ошибка, с `""` и `"normal"` — пусто; `RecordCodecTest` — ключи `nutPricePerTonKopecks` и `coalKind` в encode; `BackupCodecTest` — round-trip новых полей.
+- [x] **Step 2: Реализовать модели и правила (см. Interfaces).**
+- [x] **Step 3: `JAVA_HOME=C:/Users/KRAKEN/tools/latest17 ANDROID_HOME=C:/Users/KRAKEN/tools/android-sdk android/gradlew -p android :core:test` — зелёные.**
+- [x] **Step 4: Commit** `feat(coal): виды угля в ядре Android (модели, правила, копия)`
 
 ---
 
@@ -182,10 +182,10 @@ test('coalSettings: nutPricePerTonKopecks — целое ≥ 0; без поля 
 - `CoalSettingsScreen`: две строки «Обычный, ₽ за 1 тонну» (`testTag("priceField")` → `priceField-normal`) и «Орех, ₽ за 1 тонну» (`priceField-nut`), кнопка «Сохранить цены» (`savePrice`) сохраняет оба через `vm.setPrice(...)`; `priceSaved` — «Цены сохранены»; для роли без прав — как сейчас `ReadOnlyNote`, поля показывают обе цены.
 - Тесты: `CoalViewModelTest` обновить под `prices`/`newDraft()`/`setPrice(kind,…)`; продажа в тесте — выбирает `CoalKind.NUT` или NORMAL; `CoalFlowTest`: цена в шапке = `"Обычный 6 000 ₽ · Орех 7 000 ₽ за тонну"`, нажать `kind-nut` → итог 15 000 ₽ (2 т × 7000 + 1000), в списке «2 т · Орех · Новоцурухайтуй».
 
-- [ ] **Step 1: Тесты (падающие) по Interfaces.**
-- [ ] **Step 2: Реализовать UI и вью-модель.**
-- [ ] **Step 3: `JAVA_HOME=… android/gradlew -p android :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin` — зелёные.**
-- [ ] **Step 4: Commit** `feat(coal): выбор вида угля на Android — форма, цены, карточки`
+- [x] **Step 1: Тесты (падающие) по Interfaces.**
+- [x] **Step 2: Реализовать UI и вью-модель.**
+- [x] **Step 3: `JAVA_HOME=… android/gradlew -p android :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin` — зелёные.**
+- [x] **Step 4: Commit** `feat(coal): выбор вида угля на Android — форма, цены, карточки`
 
 ---
 
@@ -207,10 +207,10 @@ test('coalSettings: nutPricePerTonKopecks — целое ≥ 0; без поля 
 - `CoalBackup`: `Settings.nutPricePerTonKopecks: Int?`, `Sale.coalKind: String?` (опциональные — старые файлы читаются); `BackupService` пишет/читает их (nil → дефолты).
 - Экраны: `CoalSaleScreen` — шапка «Обычный … · Орех … за тонну», секция «2. Какой уголь» (tile `kind-normal`/`kind-nut`), далее 3/4; расчёт по цене вида; карточка `CoalSaleCard` — «… · Орех · пункт»; `CoalSaleFormView` — та же секция в форме редактирования; `CoalPricesView` — два поля и «Сохранить цены».
 
-- [ ] **Step 1: Тесты в `TabelKFHTests`**: «Орех» 2 т = 1 400 000; без вида — ошибка; `CoalSettingsService.setPrice(kind:)`; `CoalPersistenceTests`: store V6 (`SchemaV6`-контейнер с `SchemaV2.CoalSettings`/`SchemaV2.CoalSale`) открывается `makeModelContainer(url:)`, значения живы, `nutPricePerTonKopecks == 700_000`, `coalKindRaw == "normal"`; `CoalBackupTests`: старый JSON без новых полей декодируется, новый — round-trip.
-- [ ] **Step 2: Реализовать (см. Interfaces).**
-- [ ] **Step 3: `git push origin open-apps`; `gh workflow run ios.yml --ref open-apps` (gh в `/c/Users/KRAKEN/tools/bin`), дождаться зелёного `iOS` run (`gh run list --workflow ios.yml --branch open-apps --limit 1`).**
-- [ ] **Step 4: Commit** `feat(coal): виды угля на iPhone — форма, цены, карточки, схема V7`
+- [x] **Step 1: Тесты в `TabelKFHTests`**: «Орех» 2 т = 1 400 000; без вида — ошибка; `CoalSettingsService.setPrice(kind:)`; `CoalPersistenceTests`: store V6 (`SchemaV6`-контейнер с `SchemaV2.CoalSettings`/`SchemaV2.CoalSale`) открывается `makeModelContainer(url:)`, значения живы, `nutPricePerTonKopecks == 700_000`, `coalKindRaw == "normal"`; `CoalBackupTests`: старый JSON без новых полей декодируется, новый — round-trip.
+- [x] **Step 2: Реализовать (см. Interfaces).**
+- [x] **Step 3: `git push origin open-apps`; `gh workflow run ios.yml --ref open-apps` (gh в `/c/Users/KRAKEN/tools/bin`), дождаться зелёного `iOS` run (`gh run list --workflow ios.yml --branch open-apps --limit 1`).**
+- [x] **Step 4: Commit** `feat(coal): виды угля на iPhone — форма, цены, карточки, схема V7`
 
 ---
 
@@ -219,7 +219,7 @@ test('coalSettings: nutPricePerTonKopecks — целое ≥ 0; без поля 
 **Files:**
 - Modify: `docs/superpowers/specs/2027-01-01-coal-kinds-design.md` (строка «Статус»), `docs/superpowers/plans/2027-01-01-coal-kinds.md` (чекбоксы)
 
-- [ ] **Step 1: `git push origin open-apps`** → `android.yml` зелёный (test + emulator) и `iOS` зелёный (или `gh workflow run ios.yml --ref open-apps`).
-- [ ] **Step 2: Локально**: `cd server && npm test`; `cd web && npm test && npm run build`; `android/gradlew -p android :core:test :app:testDebugUnitTest :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin`.
-- [ ] **Step 3: Свежий ревьюер (delegate_task)**: спека, план, Review Focus; правки — отдельным коммитом.**
-- [ ] **Step 4: Отчёт владельцу: что сделано, что проверено, что не проверено (iPhone — только CI), выкладка ждёт «выкладывай».**
+- [x] **Step 1: `git push origin open-apps`** → `android.yml` зелёный (test + emulator) и `iOS` зелёный (или `gh workflow run ios.yml --ref open-apps`).
+- [x] **Step 2: Локально**: `cd server && npm test`; `cd web && npm test && npm run build`; `android/gradlew -p android :core:test :app:testDebugUnitTest :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin`.
+- [x] **Step 3: Свежий ревьюер (delegate_task)**: спека, план, Review Focus; правки — отдельным коммитом.**
+- [x] **Step 4: Отчёт владельцу: что сделано, что проверено, что не проверено (iPhone — только CI), выкладка ждёт «выкладывай».**
