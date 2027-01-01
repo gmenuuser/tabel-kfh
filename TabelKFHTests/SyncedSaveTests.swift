@@ -210,6 +210,7 @@ final class SyncedSaveTests: XCTestCase {
         let sales = CoalSaleService(context: context, calendar: calendar, now: { clock })
         let place = try XCTUnwrap(try settings.activeLocations().first)
         var d = sales.newDraft()
+        d.choose(kind: CoalKind.normal, price: settings.prices.normal)
         d.tonsText = "2"
         d.choose(place)
         d.vehicle = .own

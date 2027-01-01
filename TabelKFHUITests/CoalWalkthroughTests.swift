@@ -20,7 +20,7 @@ final class CoalWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.buttons["К Кайдолов"].exists)
         shot("31-coal-drivers")
 
-        sell(tons: "2 т", place: "Новоцурухайтуй", vehicle: "М Мунгалов", expectTotal: "14", shotName: "32-coal-sale")
+        sell(tons: "2 т", place: "Новоцурухайтуй", vehicle: "М Мунгалов", expectTotal: "13", shotName: "32-coal-sale")
         XCTAssertTrue(element(containing: "Наёмная: Мунгалов").waitForExistence(timeout: 10), "the sale is listed")
         XCTAssertTrue(app.staticTexts["saleTotal"].label.hasPrefix("0"), "the form is clean for the next sale")
         sell(tons: "1 т", place: "Приаргунск", vehicle: "vehicle-own", expectTotal: "7", shotName: "33-coal-sale-own")
@@ -87,7 +87,7 @@ final class CoalWalkthroughTests: XCTestCase {
         launch(dark: true)
         openCoal()
         addDriver("Мунгалов", "Сергей")
-        sell(tons: "2 т", place: "Новоцурухайтуй", vehicle: "М Мунгалов", expectTotal: "14", shotName: "50-dark-coal-sale")
+        sell(tons: "2 т", place: "Новоцурухайтуй", vehicle: "М Мунгалов", expectTotal: "13", shotName: "50-dark-coal-sale")
         shot("51-dark-coal")
         backToMain()
         shot("52-dark-main")
@@ -124,11 +124,15 @@ final class CoalWalkthroughTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Новый водитель"].waitForNonExistence(timeout: 10))
     }
 
-    /// Tons, village, truck, then «СОХРАНИТЬ ПРОДАЖУ» — all on the one screen.
+    /// Tons, kind of coal, village, truck, then «СОХРАНИТЬ ПРОДАЖУ» — all on the one screen.
     private func sell(tons: String, place: String, vehicle: String, expectTotal: String, shotName: String) {
         let chip = app.buttons[tons].firstMatch
         scrollBack(to: chip)
         chip.tap()
+        // «Обычный» (6 000 ₽/т): the form needs a kind before the village.
+        let kind = app.buttons["kind-normal"]
+        scroll(to: kind)
+        kind.tap()
         let location = app.buttons["location-\(place)"]
         scroll(to: location)
         location.tap()

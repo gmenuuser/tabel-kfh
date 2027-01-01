@@ -136,15 +136,18 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(SchemaV2.versionIdentifier, Schema.Version(2, 0, 0))
         XCTAssertEqual(SchemaV3.versionIdentifier, Schema.Version(3, 0, 0))
         XCTAssertEqual(SchemaV4.versionIdentifier, Schema.Version(4, 0, 0))
+        XCTAssertEqual(SchemaV5.versionIdentifier, Schema.Version(5, 0, 0))
         XCTAssertEqual(SchemaV6.versionIdentifier, Schema.Version(6, 0, 0))
-        XCTAssertEqual(TabelMigrationPlan.schemas.count, 6)
-        XCTAssertEqual(TabelMigrationPlan.stages.count, 5)
+        XCTAssertEqual(SchemaV7.versionIdentifier, Schema.Version(7, 0, 0))
+        XCTAssertEqual(TabelMigrationPlan.schemas.count, 7)
+        XCTAssertEqual(TabelMigrationPlan.stages.count, 6)
         XCTAssertEqual(SchemaV1.models.count, 4)
         XCTAssertEqual(SchemaV2.models.count, 10)
         XCTAssertEqual(SchemaV3.models.count, 14)
         XCTAssertEqual(SchemaV4.models.count, 15)
         XCTAssertEqual(SchemaV5.models.count, 16)
         XCTAssertEqual(SchemaV6.models.count, 19)
+        XCTAssertEqual(SchemaV7.models.count, 19)
     }
 
     /// The phone's version 5 store opens with the send queue (empty: nothing old is sent by itself) and keeps

@@ -54,6 +54,8 @@ final class CoalReportExportTests: XCTestCase {
     /// a payment of 2000 ₽ to Мунгалов; `extra` more own-vehicle sales for a long table.
     private func fillDay(extra: Int = 0) throws {
         let settings = CoalSettingsService(context: context, now: now)
+        // The spec's day is written at 6 500 ₽/т (a fresh row is 6 000 / 7 000).
+        try settings.setPrice(kind: CoalKind.normal, kopecks: 650_000)
         let drivers = DriverService(context: context, now: now)
         let m = try drivers.add(DriverDraft(lastName: "Мунгалов", firstName: "Сергей", middleName: "Иванович"))
         let k = try drivers.add(DriverDraft(lastName: "Кайдолов", firstName: "Пётр"))
@@ -64,6 +66,7 @@ final class CoalReportExportTests: XCTestCase {
         ] + Array(repeating: ("1", "Новоцурухайтуй", nil), count: extra)
         for (index, (tons, place, driver)) in plan.enumerated() {
             var d = sales.newDraft()
+            d.choose(kind: CoalKind.normal, price: settings.prices.normal)
             d.tonsText = tons
             d.choose(try XCTUnwrap(settings.activeLocations().first { $0.name == place }))
             if let driver { d.choose(driver) } else { d.vehicle = .own }
